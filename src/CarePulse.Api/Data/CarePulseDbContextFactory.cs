@@ -13,7 +13,7 @@ public sealed class CarePulseDbContextFactory : IDesignTimeDbContextFactory<Care
         var optionsBuilder = new DbContextOptionsBuilder<CarePulseDbContext>();
         var connectionString =
             Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-            ?? "Host=localhost;Port=5432;Database=carepulse;Username=carepulse;Password=carepulse_dev_password";
+            ?? "Host=localhost;Port=15432;Database=carepulse;Username=carepulse;Password=carepulse_dev_password";
 
         optionsBuilder.UseNpgsql(connectionString);
         return new CarePulseDbContext(optionsBuilder.Options);

@@ -96,6 +96,19 @@ builder.Services.AddAuthorization(options =>
 // ---------------------------------------------------------------------------
 // API / OpenAPI
 // ---------------------------------------------------------------------------
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("CarePulseWeb", policy =>
+    {
+        policy
+            .WithOrigins(
+                "http://localhost:3000",
+                "http://127.0.0.1:3000")
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
+
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -160,6 +173,7 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue("Swagger:Enabl
     });
 }
 
+app.UseCors("CarePulseWeb");
 app.UseAuthentication();
 app.UseAuthorization();
 

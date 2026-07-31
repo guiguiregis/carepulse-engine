@@ -46,6 +46,8 @@ public record AppointmentDto
     public Guid Id { get; init; }
     public Guid PatientId { get; init; }
     public Guid PractitionerId { get; init; }
+    public string? PatientName { get; init; }
+    public string? PractitionerName { get; init; }
     public DateTime ScheduledAt { get; init; }
     public int DurationMinutes { get; init; }
     public DateTime EndsAt { get; init; }

@@ -18,7 +18,6 @@ COPY tests/CarePulse.Api.Tests/ tests/CarePulse.Api.Tests/
 # Run unit tests before publishing the API image
 RUN dotnet test tests/CarePulse.Api.Tests/CarePulse.Api.Tests.csproj \
     -c Release \
-    --no-restore \
     --verbosity minimal
 
 RUN dotnet publish src/CarePulse.Api/CarePulse.Api.csproj \

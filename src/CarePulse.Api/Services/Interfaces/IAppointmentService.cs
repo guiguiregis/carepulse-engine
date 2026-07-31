@@ -11,6 +11,8 @@ public interface IAppointmentService
 
     Task<AppointmentDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<AppointmentDto>> GetAllAsync(CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<AppointmentDto>> GetForPractitionerAsync(
         Guid practitionerId,
         CancellationToken cancellationToken = default);

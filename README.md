@@ -17,6 +17,16 @@ CarePulse.sln
 └── tests/CarePulse.Api.Tests/  # xUnit + Moq
 ```
 
+## Frontend (Next.js dashboard)
+
+```bash
+cd carepulse-web
+npm run dev
+```
+
+Dashboard: http://localhost:3000/dashboard/appointments  
+Axios client targets `http://localhost:5000/api` (see `carepulse-web/.env.local`).
+
 ## Quick start (Docker)
 
 Requires Docker Desktop / Docker Compose.
@@ -30,7 +40,7 @@ docker compose up --build
 | API     | http://localhost:8080 |
 | Swagger | http://localhost:8080/swagger |
 | Health  | http://localhost:8080/health |
-| Postgres| localhost:5432 (`carepulse` / `carepulse_dev_password`) |
+| Postgres| `localhost:15432` from host / `db:5432` inside Docker |
 
 Default seeded admin (change immediately outside local dev):
 
@@ -40,7 +50,7 @@ Default seeded admin (change immediately outside local dev):
 ## Local development (.NET 8 SDK)
 
 ```bash
-# Start Postgres only
+# Start CarePulse Postgres only (published on localhost:15432)
 docker compose up db -d
 
 dotnet restore CarePulse.sln
@@ -48,7 +58,8 @@ dotnet run --project src/CarePulse.Api
 dotnet test CarePulse.sln
 ```
 
-API listens on `http://localhost:5080` (see `launchSettings.json`).
+API listens on `http://localhost:5080` (see `launchSettings.json`).  
+Development connection string targets `localhost:15432` (Compose DB), not your system Postgres on `5432`.
 
 ## Key endpoints
 

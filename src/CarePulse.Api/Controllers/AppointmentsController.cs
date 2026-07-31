@@ -38,6 +38,19 @@ public class AppointmentsController : ControllerBase
     }
 
     /// <summary>
+    /// Lists all appointments (newest first) for clinical dashboards.
+    /// </summary>
+    [HttpGet]
+    [Authorize(Roles = "Admin,Practitioner")]
+    [ProducesResponseType(typeof(IReadOnlyList<AppointmentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<AppointmentDto>>> GetAll(
+        CancellationToken cancellationToken)
+    {
+        var appointments = await _appointmentService.GetAllAsync(cancellationToken);
+        return Ok(appointments);
+    }
+
+    /// <summary>
     /// Returns a single appointment by identifier.
     /// </summary>
     [HttpGet("{id:guid}")]

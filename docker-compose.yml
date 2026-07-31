@@ -1,7 +1,7 @@
 # =============================================================================
 # CarePulse Engine — local / staging stack
 # Spins up PostgreSQL + the .NET 8 Web API with JWT auth and audit trail.
-# Usage: docker compose up --build
+# Usage: docker compose up --build -d
 # =============================================================================
 
 services:
@@ -13,8 +13,11 @@ services:
       POSTGRES_DB: carepulse
       POSTGRES_USER: carepulse
       POSTGRES_PASSWORD: carepulse_dev_password
+    # Published on 15432 so local `dotnet run` can reach this DB.
+    # (Host 5432/5433 are already taken by the machine's Postgres.)
+    # Containers still use Host=db;Port=5432 on the Docker network.
     ports:
-      - "5432:5432"
+      - "15432:5432"
     volumes:
       - carepulse_pgdata:/var/lib/postgresql/data
     healthcheck:

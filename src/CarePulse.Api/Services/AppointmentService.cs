@@ -115,7 +115,7 @@ public sealed class AppointmentService : IAppointmentService
             appointment.Id,
             appointment.PractitionerId);
 
-        return MapToDto(appointment);
+        return await MapToDtoAsync(appointment, cancellationToken);
     }
 
     public async Task<AppointmentDto?> GetByIdAsync(
@@ -123,9 +123,23 @@ public sealed class AppointmentService : IAppointmentService
         CancellationToken cancellationToken = default)
     {
         var appointment = await _db.Appointments.AsNoTracking()
+            .Include(a => a.Patient)
+            .Include(a => a.Practitioner)
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
 
         return appointment is null ? null : MapToDto(appointment);
+    }
+
+    public async Task<IReadOnlyList<AppointmentDto>> GetAllAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var appointments = await _db.Appointments.AsNoTracking()
+            .Include(a => a.Patient)
+            .Include(a => a.Practitioner)
+            .OrderByDescending(a => a.ScheduledAt)
+            .ToListAsync(cancellationToken);
+
+        return appointments.Select(MapToDto).ToList();
     }
 
     public async Task<IReadOnlyList<AppointmentDto>> GetForPractitionerAsync(
@@ -133,6 +147,8 @@ public sealed class AppointmentService : IAppointmentService
         CancellationToken cancellationToken = default)
     {
         var appointments = await _db.Appointments.AsNoTracking()
+            .Include(a => a.Patient)
+            .Include(a => a.Practitioner)
             .Where(a => a.PractitionerId == practitionerId)
             .OrderBy(a => a.ScheduledAt)
             .ToListAsync(cancellationToken);
@@ -166,6 +182,20 @@ public sealed class AppointmentService : IAppointmentService
         appointment.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(cancellationToken);
 
+        return await MapToDtoAsync(appointment, cancellationToken);
+    }
+
+    private async Task<AppointmentDto> MapToDtoAsync(
+        Appointment appointment,
+        CancellationToken cancellationToken)
+    {
+        var patient = await _db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == appointment.PatientId, cancellationToken);
+        var practitioner = await _db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == appointment.PractitionerId, cancellationToken);
+
+        appointment.Patient = patient;
+        appointment.Practitioner = practitioner;
         return MapToDto(appointment);
     }
 
@@ -174,6 +204,12 @@ public sealed class AppointmentService : IAppointmentService
         Id = appointment.Id,
         PatientId = appointment.PatientId,
         PractitionerId = appointment.PractitionerId,
+        PatientName = appointment.Patient is null
+            ? null
+            : $"{appointment.Patient.FirstName} {appointment.Patient.LastName}",
+        PractitionerName = appointment.Practitioner is null
+            ? null
+            : $"{appointment.Practitioner.FirstName} {appointment.Practitioner.LastName}",
         ScheduledAt = appointment.ScheduledAt,
         DurationMinutes = appointment.DurationMinutes,
         EndsAt = appointment.EndsAt,
