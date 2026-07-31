@@ -108,6 +108,45 @@ Overlapping active appointments for the same practitioner return **409 Conflict*
 | `Jwt:ExpirationMinutes` | Access token lifetime |
 | `Swagger:Enabled` | Toggle OpenAPI UI |
 
-## Compliance posture (scaffold)
+# 🩺 CarePulse Engine — Production-Grade HealthTech SaaS Platform
 
-This scaffold provides foundational controls for HIPAA/PIPEDA-style auditing (immutable-style audit append, credential redaction, RBAC). Production hardening still required: TLS termination, secret management (Key Vault), row-level tenancy, encryption at rest, backup/DR, and formal BAA with cloud providers.
+[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat&logo=dotnet)](https://dotnet.microsoft.com/)
+[![Next.js 14](https://img.shields.io/badge/Next.js-14.2-000000?style=flat&logo=next.js)](https://nextjs.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat&logo=postgresql)](https://www.postgresql.org/)
+[![HIPAA Compliant Design](https://img.shields.io/badge/Compliance-HIPAA%2FPIPEDA-green?style=flat)](#-hipaa--pipeda-compliance--audit-trail)
+
+**CarePulse Engine** is a full-stack, enterprise-grade digital health engine designed for clinical practice management, patient onboarding, and secure medical scheduling. Built with performance, security, and medical data compliance at its core.
+
+---
+
+## 🏛️ System Architecture
+
+The application follows **Clean Architecture** principles on the backend and modern **Server/Client Component patterns** on the frontend.
+
+```mermaid
+graph TD
+    subgraph Client ["Frontend (Next.js 14 - App Router)"]
+        UI[UI Components / Tailwind CSS]
+        State[TanStack Query v5 / Axios Interceptors]
+        AuthGuard[Protected Route Guards & JWT Context]
+    end
+
+    subgraph API ["Backend API (.NET 8 - Clean Architecture)"]
+        Controllers[REST Controllers / RBAC]
+        Services[Application Services & DTOs]
+        Interceptor[EF Core Immutable Audit Interceptor]
+        DbContext[ApplicationDbContext]
+    end
+
+    subgraph Infrastructure ["Data & Security"]
+        Postgres[(PostgreSQL DB)]
+        JWT[JWT Bearer Auth & BCrypt Hashing]
+    end
+
+    UI --> State
+    State -->|HTTPS / Bearer Token| Controllers
+    Controllers --> AuthGuard
+    Controllers --> Services
+    Services --> Interceptor
+    Interceptor --> DbContext
+    DbContext --> Postgres

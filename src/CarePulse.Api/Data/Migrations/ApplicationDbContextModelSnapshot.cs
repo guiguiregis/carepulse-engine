@@ -198,6 +198,10 @@ namespace CarePulse.Api.Data.Migrations
                     b.Property<Guid>("PractitionerId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<DateTime>("ScheduledAt")
                         .HasColumnType("timestamp with time zone");
 

@@ -8,7 +8,8 @@ import type {
   Appointment,
   AuditLog,
   AuthResponse,
-  CreateAppointmentRequest,
+  CreateAppointmentDto,
+  UpdateAppointmentDto,
   CreatePatientDto,
   LoginCredentials,
   PagedResult,
@@ -56,9 +57,22 @@ export async function getAppointments(): Promise<Appointment[]> {
 }
 
 export async function createAppointment(
-  payload: CreateAppointmentRequest,
+  payload: CreateAppointmentDto,
 ): Promise<Appointment> {
   const { data } = await api.post<Appointment>("/appointments", payload);
+  return data;
+}
+
+export async function cancelAppointment(id: string): Promise<Appointment> {
+  const { data } = await api.post<Appointment>(`/appointments/${id}/cancel`);
+  return data;
+}
+
+export async function updateAppointment(
+  id: string,
+  payload: UpdateAppointmentDto,
+): Promise<Appointment> {
+  const { data } = await api.put<Appointment>(`/appointments/${id}`, payload);
   return data;
 }
 

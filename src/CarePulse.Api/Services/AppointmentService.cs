@@ -1,8 +1,7 @@
 using CarePulse.Api.Data;
-using CarePulse.Api.Models.Dtos;
-using CarePulse.Api.Domain.Entities;
-using CarePulse.Api.Models.Entities;
 using CarePulse.Api.Domain.Enums;
+using CarePulse.Api.Models.Dtos;
+using CarePulse.Api.Models.Entities;
 using CarePulse.Api.Models.Enums;
 using CarePulse.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -10,15 +9,24 @@ using Microsoft.EntityFrameworkCore;
 namespace CarePulse.Api.Services;
 
 /// <summary>
-/// Appointment scheduling service with conflict-free practitioner calendar logic.
+/// Appointment scheduling service with conflict-free practitioner calendar logic
+/// and Patient-entity linkage.
 /// </summary>
 public sealed class AppointmentService : IAppointmentService
 {
     private static readonly AppointmentStatus[] BlockingStatuses =
     {
+        AppointmentStatus.Pending,
         AppointmentStatus.Scheduled,
         AppointmentStatus.Confirmed,
         AppointmentStatus.InProgress
+    };
+
+    private static readonly AppointmentStatus[] AllowedCreateStatuses =
+    {
+        AppointmentStatus.Pending,
+        AppointmentStatus.Scheduled,
+        AppointmentStatus.Cancelled
     };
 
     private readonly ApplicationDbContext _db;
@@ -30,22 +38,28 @@ public sealed class AppointmentService : IAppointmentService
         _logger = logger;
     }
 
-    /// <summary>
-    /// Creates an appointment after verifying that the practitioner has no overlapping
-    /// active appointments in the requested time window.
-    /// </summary>
     public async Task<AppointmentDto> CreateAsync(
-        CreateAppointmentRequest request,
+        CreateAppointmentDto request,
         CancellationToken cancellationToken = default)
     {
-        if (request.ScheduledAt < DateTime.UtcNow.AddMinutes(-1))
+        if (request.AppointmentDate < DateTime.UtcNow.AddMinutes(-1))
         {
             throw new ArgumentException("Appointments cannot be scheduled in the past.");
         }
 
-        _ = await _db.Patients.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == request.PatientId, cancellationToken)
-            ?? throw new KeyNotFoundException("Patient not found.");
+        if (!AllowedCreateStatuses.Contains(request.Status))
+        {
+            throw new ArgumentException(
+                "Status must be Pending, Scheduled, or Cancelled when creating an appointment.");
+        }
+
+        var patientExists = await _db.Patients
+            .AnyAsync(p => p.Id == request.PatientId, cancellationToken);
+
+        if (!patientExists)
+        {
+            throw new KeyNotFoundException("Patient not found.");
+        }
 
         var practitioner = await _db.Users.AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == request.PractitionerId && u.IsActive, cancellationToken)
@@ -56,35 +70,17 @@ public sealed class AppointmentService : IAppointmentService
             throw new ArgumentException("PractitionerId must reference a Practitioner (or Admin) user.");
         }
 
-        var startsAt = DateTime.SpecifyKind(request.ScheduledAt, DateTimeKind.Utc);
+        var startsAt = DateTime.SpecifyKind(request.AppointmentDate, DateTimeKind.Utc);
         var endsAt = startsAt.AddMinutes(request.DurationMinutes);
 
-        // Conflict rule: existing[start, end) overlaps requested[start, end)
-        // iff existing.Start < requested.End AND existing.End > requested.Start.
-        // Narrow in SQL first (max appointment length = 480 minutes), then evaluate
-        // exact end times in-process for provider-agnostic translation safety.
-        var candidates = await _db.Appointments
-            .AsNoTracking()
-            .Where(a =>
-                a.PractitionerId == request.PractitionerId
-                && BlockingStatuses.Contains(a.Status)
-                && a.ScheduledAt < endsAt
-                && a.ScheduledAt > startsAt.AddMinutes(-480))
-            .Select(a => new { a.ScheduledAt, a.DurationMinutes })
-            .ToListAsync(cancellationToken);
-
-        var hasConflict = candidates.Any(a =>
-            a.ScheduledAt.AddMinutes(a.DurationMinutes) > startsAt);
-
-        if (hasConflict)
+        if (BlockingStatuses.Contains(request.Status))
         {
-            _logger.LogWarning(
-                "Appointment conflict for practitioner {PractitionerId} at {StartsAt:o}",
+            await EnsureNoOverlapAsync(
                 request.PractitionerId,
-                startsAt);
-
-            throw new InvalidOperationException(
-                "The practitioner already has an appointment that overlaps the requested time window.");
+                startsAt,
+                endsAt,
+                excludeAppointmentId: null,
+                cancellationToken);
         }
 
         var appointment = new Appointment
@@ -94,8 +90,9 @@ public sealed class AppointmentService : IAppointmentService
             PractitionerId = request.PractitionerId,
             ScheduledAt = startsAt,
             DurationMinutes = request.DurationMinutes,
-            Status = AppointmentStatus.Scheduled,
-            Notes = request.Notes,
+            Status = request.Status,
+            Reason = NormalizeOptional(request.Reason),
+            Notes = NormalizeOptional(request.Notes),
             CreatedAt = DateTime.UtcNow
         };
 
@@ -103,11 +100,13 @@ public sealed class AppointmentService : IAppointmentService
         await _db.SaveChangesAsync(cancellationToken);
 
         _logger.LogInformation(
-            "Created appointment {AppointmentId} for practitioner {PractitionerId}",
+            "Created appointment {AppointmentId} for patient {PatientId} / practitioner {PractitionerId}",
             appointment.Id,
+            appointment.PatientId,
             appointment.PractitionerId);
 
-        return await MapToDtoAsync(appointment, cancellationToken);
+        return await GetMappedByIdAsync(appointment.Id, cancellationToken)
+               ?? MapToDto(appointment);
     }
 
     public async Task<AppointmentDto?> GetByIdAsync(
@@ -131,7 +130,7 @@ public sealed class AppointmentService : IAppointmentService
             .OrderByDescending(a => a.ScheduledAt)
             .ToListAsync(cancellationToken);
 
-        return appointments.Select(a => MapToDto(a)).ToList();
+        return appointments.Select(MapToDto).ToList();
     }
 
     public async Task<IReadOnlyList<AppointmentDto>> GetForPractitionerAsync(
@@ -142,15 +141,15 @@ public sealed class AppointmentService : IAppointmentService
             .Include(a => a.Patient)
             .Include(a => a.Practitioner)
             .Where(a => a.PractitionerId == practitionerId)
-            .OrderBy(a => a.ScheduledAt)
+            .OrderByDescending(a => a.ScheduledAt)
             .ToListAsync(cancellationToken);
 
-        return appointments.Select(a => MapToDto(a)).ToList();
+        return appointments.Select(MapToDto).ToList();
     }
 
     public async Task<AppointmentDto?> UpdateAsync(
         Guid id,
-        UpdateAppointmentRequest request,
+        UpdateAppointmentDto request,
         CancellationToken cancellationToken = default)
     {
         var appointment = await _db.Appointments
@@ -161,58 +160,159 @@ public sealed class AppointmentService : IAppointmentService
             return null;
         }
 
+        if (request.AppointmentDate.HasValue)
+        {
+            appointment.ScheduledAt = DateTime.SpecifyKind(
+                request.AppointmentDate.Value,
+                DateTimeKind.Utc);
+        }
+
+        if (request.DurationMinutes.HasValue)
+        {
+            appointment.DurationMinutes = request.DurationMinutes.Value;
+        }
+
         if (request.Status.HasValue)
         {
             appointment.Status = request.Status.Value;
         }
 
+        if (request.Reason is not null)
+        {
+            appointment.Reason = NormalizeOptional(request.Reason);
+        }
+
         if (request.Notes is not null)
         {
-            appointment.Notes = request.Notes;
+            appointment.Notes = NormalizeOptional(request.Notes);
+        }
+
+        if (BlockingStatuses.Contains(appointment.Status))
+        {
+            var endsAt = appointment.ScheduledAt.AddMinutes(appointment.DurationMinutes);
+            await EnsureNoOverlapAsync(
+                appointment.PractitionerId,
+                appointment.ScheduledAt,
+                endsAt,
+                excludeAppointmentId: appointment.Id,
+                cancellationToken);
         }
 
         appointment.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(cancellationToken);
 
-        return await MapToDtoAsync(appointment, cancellationToken);
+        return await GetMappedByIdAsync(appointment.Id, cancellationToken);
     }
 
-    private async Task<AppointmentDto> MapToDtoAsync(
-        Appointment appointment,
+    public async Task<AppointmentDto?> CancelAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var appointment = await _db.Appointments
+            .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+        if (appointment is null)
+        {
+            return null;
+        }
+
+        if (appointment.Status == AppointmentStatus.Cancelled)
+        {
+            return await GetMappedByIdAsync(appointment.Id, cancellationToken);
+        }
+
+        appointment.Status = AppointmentStatus.Cancelled;
+        appointment.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return await GetMappedByIdAsync(appointment.Id, cancellationToken);
+    }
+
+    private async Task EnsureNoOverlapAsync(
+        Guid practitionerId,
+        DateTime startsAt,
+        DateTime endsAt,
+        Guid? excludeAppointmentId,
         CancellationToken cancellationToken)
     {
-        var patient = await _db.Patients.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == appointment.PatientId, cancellationToken);
-        var practitioner = await _db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == appointment.PractitionerId, cancellationToken);
+        var candidatesQuery = _db.Appointments
+            .AsNoTracking()
+            .Where(a =>
+                a.PractitionerId == practitionerId
+                && BlockingStatuses.Contains(a.Status)
+                && a.ScheduledAt < endsAt
+                && a.ScheduledAt > startsAt.AddMinutes(-480));
 
-        return MapToDto(
-            appointment,
-            patient is null ? null : $"{patient.FirstName} {patient.LastName}",
-            practitioner is null ? null : $"{practitioner.FirstName} {practitioner.LastName}");
+        if (excludeAppointmentId.HasValue)
+        {
+            candidatesQuery = candidatesQuery.Where(a => a.Id != excludeAppointmentId.Value);
+        }
+
+        var candidates = await candidatesQuery
+            .Select(a => new { a.ScheduledAt, a.DurationMinutes })
+            .ToListAsync(cancellationToken);
+
+        var hasConflict = candidates.Any(a =>
+            a.ScheduledAt.AddMinutes(a.DurationMinutes) > startsAt);
+
+        if (hasConflict)
+        {
+            _logger.LogWarning(
+                "Appointment conflict for practitioner {PractitionerId} at {StartsAt:o}",
+                practitionerId,
+                startsAt);
+
+            throw new InvalidOperationException(
+                "The practitioner already has an appointment that overlaps the requested time window.");
+        }
     }
 
-    private static AppointmentDto MapToDto(
-        Appointment appointment,
-        string? patientName = null,
-        string? practitionerName = null) => new()
+    private async Task<AppointmentDto?> GetMappedByIdAsync(
+        Guid id,
+        CancellationToken cancellationToken)
     {
-        Id = appointment.Id,
-        PatientId = appointment.PatientId,
-        PractitionerId = appointment.PractitionerId,
-        PatientName = patientName
-            ?? (appointment.Patient is null
+        var appointment = await _db.Appointments.AsNoTracking()
+            .Include(a => a.Patient)
+            .Include(a => a.Practitioner)
+            .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+        return appointment is null ? null : MapToDto(appointment);
+    }
+
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static AppointmentDto MapToDto(Appointment appointment)
+    {
+        var patient = appointment.Patient;
+        var practitioner = appointment.Practitioner;
+
+        var firstName = patient?.FirstName;
+        var lastName = patient?.LastName;
+        var patientName = patient is null
+            ? null
+            : $"{patient.FirstName} {patient.LastName}".Trim();
+
+        return new AppointmentDto
+        {
+            Id = appointment.Id,
+            PatientId = appointment.PatientId,
+            PractitionerId = appointment.PractitionerId,
+            PatientFirstName = firstName,
+            PatientLastName = lastName,
+            PatientEmail = patient?.Email,
+            PatientName = patientName,
+            PractitionerName = practitioner is null
                 ? null
-                : $"{appointment.Patient.FirstName} {appointment.Patient.LastName}"),
-        PractitionerName = practitionerName
-            ?? (appointment.Practitioner is null
-                ? null
-                : $"{appointment.Practitioner.FirstName} {appointment.Practitioner.LastName}"),
-        ScheduledAt = appointment.ScheduledAt,
-        DurationMinutes = appointment.DurationMinutes,
-        EndsAt = appointment.EndsAt,
-        Status = appointment.Status.ToString(),
-        Notes = appointment.Notes,
-        CreatedAt = appointment.CreatedAt
-    };
+                : $"{practitioner.FirstName} {practitioner.LastName}".Trim(),
+            AppointmentDate = appointment.ScheduledAt,
+            ScheduledAt = appointment.ScheduledAt,
+            DurationMinutes = appointment.DurationMinutes,
+            EndsAt = appointment.EndsAt,
+            Status = appointment.Status.ToString(),
+            Reason = appointment.Reason,
+            Notes = appointment.Notes,
+            CreatedAt = appointment.CreatedAt
+        };
+    }
 }

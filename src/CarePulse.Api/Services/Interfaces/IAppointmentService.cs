@@ -7,7 +7,7 @@ namespace CarePulse.Api.Services.Interfaces;
 /// </summary>
 public interface IAppointmentService
 {
-    Task<AppointmentDto> CreateAsync(CreateAppointmentRequest request, CancellationToken cancellationToken = default);
+    Task<AppointmentDto> CreateAsync(CreateAppointmentDto request, CancellationToken cancellationToken = default);
 
     Task<AppointmentDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
@@ -19,6 +19,8 @@ public interface IAppointmentService
 
     Task<AppointmentDto?> UpdateAsync(
         Guid id,
-        UpdateAppointmentRequest request,
+        UpdateAppointmentDto request,
         CancellationToken cancellationToken = default);
+
+    Task<AppointmentDto?> CancelAsync(Guid id, CancellationToken cancellationToken = default);
 }

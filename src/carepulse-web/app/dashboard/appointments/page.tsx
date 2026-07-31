@@ -7,26 +7,30 @@ import {
   CalendarClock,
   CalendarX2,
   Loader2,
-  MoreHorizontal,
   Plus,
   RefreshCw,
   X,
 } from "lucide-react";
 import {
   useAppointments,
+  useCancelAppointment,
   useCreateAppointment,
-  useUsers,
+  useUpdateAppointment,
 } from "@/hooks/useAppointments";
+import { usePatients } from "@/hooks/usePatients";
+import { useAuth } from "@/context/AuthContext";
 import { getApiErrorMessage } from "@/lib/api";
-import type { AppointmentStatus } from "@/lib/types";
+import { decodeJwt, userIdFromJwt } from "@/lib/auth-storage";
+import type { Appointment, AppointmentStatus } from "@/lib/types";
 import { cn, formatAppointmentDate } from "@/lib/utils";
 
 const statusStyles: Record<string, string> = {
-  Scheduled: "bg-amber-50 text-amber-900 ring-amber-200",
+  Scheduled: "bg-emerald-50 text-emerald-900 ring-emerald-200",
+  Pending: "bg-amber-50 text-amber-900 ring-amber-200",
+  Cancelled: "bg-rose-50 text-rose-900 ring-rose-200",
   Confirmed: "bg-sky-50 text-sky-900 ring-sky-200",
   InProgress: "bg-teal-50 text-teal-900 ring-teal-200",
-  Completed: "bg-emerald-50 text-emerald-900 ring-emerald-200",
-  Cancelled: "bg-rose-50 text-rose-900 ring-rose-200",
+  Completed: "bg-slate-100 text-slate-700 ring-slate-200",
   NoShow: "bg-stone-100 text-stone-700 ring-stone-200",
 };
 
@@ -40,19 +44,6 @@ function StatusBadge({ status }: { status: AppointmentStatus }) {
     >
       {status}
     </span>
-  );
-}
-
-function MetricSkeleton() {
-  return (
-    <div className="grid gap-3 sm:grid-cols-3">
-      {Array.from({ length: 3 }).map((_, i) => (
-        <div
-          key={i}
-          className="h-[76px] animate-pulse rounded-2xl border border-[var(--line)] bg-white"
-        />
-      ))}
-    </div>
   );
 }
 
@@ -72,23 +63,43 @@ function TableSkeleton() {
   );
 }
 
-interface CreateFormState {
-  patientId: string;
-  practitionerId: string;
-  scheduledAt: string;
-  durationMinutes: number;
-  notes: string;
+function patientFullName(row: Appointment) {
+  return (
+    row.patientName ||
+    [row.patientFirstName, row.patientLastName].filter(Boolean).join(" ") ||
+    "—"
+  );
 }
 
-const emptyForm = (): CreateFormState => ({
+/** Convert an ISO timestamp to a value usable by datetime-local. */
+function toDatetimeLocalValue(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+interface CreateFormState {
+  patientId: string;
+  appointmentDate: string;
+  reason: string;
+  status: AppointmentStatus;
+}
+
+const emptyCreateForm = (): CreateFormState => ({
   patientId: "",
-  practitionerId: "",
-  scheduledAt: "",
-  durationMinutes: 30,
-  notes: "",
+  appointmentDate: "",
+  reason: "",
+  status: "Scheduled",
 });
 
 export default function AppointmentsPage() {
+  const { token } = useAuth();
+  const practitionerId = useMemo(() => {
+    if (!token) return null;
+    return userIdFromJwt(decodeJwt(token) ?? {}) ?? null;
+  }, [token]);
+
   const {
     data: appointments = [],
     isLoading,
@@ -98,93 +109,116 @@ export default function AppointmentsPage() {
     isFetching,
   } = useAppointments();
 
+  const patientsQuery = usePatients();
+  const patients = patientsQuery.data ?? [];
+
   const createMutation = useCreateAppointment();
-  const usersQuery = useUsers();
+  const updateMutation = useUpdateAppointment();
+  const cancelMutation = useCancelAppointment();
 
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [form, setForm] = useState<CreateFormState>(emptyForm);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState<CreateFormState>(emptyCreateForm);
+  const [createError, setCreateError] = useState<string | null>(null);
 
-  const patients = useMemo(
-    () => (usersQuery.data ?? []).filter((u) => u.role === "Patient"),
-    [usersQuery.data],
+  const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(
+    null,
   );
-  const practitioners = useMemo(
-    () =>
-      (usersQuery.data ?? []).filter(
-        (u) => u.role === "Practitioner" || u.role === "Admin",
-      ),
-    [usersQuery.data],
-  );
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleError, setRescheduleError] = useState<string | null>(null);
+
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const metrics = useMemo(() => {
-    const scheduled = appointments.filter(
-      (a) => a.status === "Scheduled" || a.status === "Confirmed",
-    ).length;
-    const completed = appointments.filter((a) => a.status === "Completed").length;
+    const scheduled = appointments.filter((a) => a.status === "Scheduled").length;
+    const pending = appointments.filter((a) => a.status === "Pending").length;
     const cancelled = appointments.filter((a) => a.status === "Cancelled").length;
-    return { scheduled, completed, cancelled, total: appointments.length };
+    return { scheduled, pending, cancelled, total: appointments.length };
   }, [appointments]);
 
-  const metricCards = [
-    {
-      label: "Total Scheduled",
-      value: metrics.scheduled,
-      icon: CalendarClock,
-      tone: "text-amber-700 bg-amber-50 ring-amber-200",
-    },
-    {
-      label: "Completed",
-      value: metrics.completed,
-      icon: CalendarCheck2,
-      tone: "text-emerald-700 bg-emerald-50 ring-emerald-200",
-    },
-    {
-      label: "Cancelled",
-      value: metrics.cancelled,
-      icon: CalendarX2,
-      tone: "text-rose-700 bg-rose-50 ring-rose-200",
-    },
-  ];
-
-  const openModal = () => {
-    setForm(emptyForm());
-    setFormError(null);
-    setIsModalOpen(true);
-    void usersQuery.refetch();
+  const openCreate = () => {
+    setCreateForm(emptyCreateForm());
+    setCreateError(null);
+    setIsCreateOpen(true);
+    void patientsQuery.refetch();
   };
 
-  const closeModal = () => {
+  const closeCreate = () => {
     if (createMutation.isPending) return;
-    setIsModalOpen(false);
-    setFormError(null);
+    setIsCreateOpen(false);
+    setCreateError(null);
   };
 
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const onCreateSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setFormError(null);
+    setCreateError(null);
 
-    if (!form.patientId || !form.practitionerId || !form.scheduledAt) {
-      setFormError("Patient, practitioner, and schedule time are required.");
+    if (!createForm.patientId || !createForm.appointmentDate) {
+      setCreateError("Patient and date/time are required.");
       return;
     }
 
-    // datetime-local is local wall time — send as UTC ISO for the API.
-    const scheduledAt = new Date(form.scheduledAt).toISOString();
+    if (!practitionerId) {
+      setCreateError("Unable to resolve your practitioner account from the session.");
+      return;
+    }
 
     try {
       await createMutation.mutateAsync({
-        patientId: form.patientId,
-        practitionerId: form.practitionerId,
-        scheduledAt,
-        durationMinutes: Number(form.durationMinutes) || 30,
-        notes: form.notes.trim() || undefined,
+        patientId: createForm.patientId,
+        practitionerId,
+        appointmentDate: new Date(createForm.appointmentDate).toISOString(),
+        reason: createForm.reason.trim() || undefined,
+        status: createForm.status,
+        durationMinutes: 30,
       });
-      setIsModalOpen(false);
-      setForm(emptyForm());
+      setIsCreateOpen(false);
+      setCreateForm(emptyCreateForm());
     } catch (err) {
-      setFormError(getApiErrorMessage(err));
+      setCreateError(getApiErrorMessage(err));
+    }
+  };
+
+  const openReschedule = (appointment: Appointment) => {
+    setRescheduleTarget(appointment);
+    setRescheduleDate(
+      toDatetimeLocalValue(appointment.appointmentDate || appointment.scheduledAt),
+    );
+    setRescheduleError(null);
+  };
+
+  const onRescheduleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!rescheduleTarget) return;
+    setRescheduleError(null);
+
+    if (!rescheduleDate) {
+      setRescheduleError("Choose a new date and time.");
+      return;
+    }
+
+    try {
+      await updateMutation.mutateAsync({
+        id: rescheduleTarget.id,
+        payload: {
+          appointmentDate: new Date(rescheduleDate).toISOString(),
+          status:
+            rescheduleTarget.status === "Cancelled"
+              ? "Scheduled"
+              : rescheduleTarget.status,
+        },
+      });
+      setRescheduleTarget(null);
+    } catch (err) {
+      setRescheduleError(getApiErrorMessage(err));
+    }
+  };
+
+  const onCancel = async (id: string) => {
+    setActionError(null);
+    try {
+      await cancelMutation.mutateAsync(id);
+    } catch (err) {
+      setActionError(getApiErrorMessage(err));
     }
   };
 
@@ -196,8 +230,8 @@ export default function AppointmentsPage() {
             Appointments
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--ink-muted)]">
-            Live schedule board powered by CarePulse Engine. Overlaps are rejected
-            server-side before save.
+            Schedule clinical encounters against real Patient records. The list
+            refreshes automatically after create, reschedule, or cancel.
           </p>
         </div>
 
@@ -212,18 +246,37 @@ export default function AppointmentsPage() {
           </button>
           <button
             type="button"
-            onClick={openModal}
+            onClick={openCreate}
             className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"
           >
             <Plus className="h-4 w-4" />
-            Add Appointment
+            New Appointment
           </button>
         </div>
       </div>
 
-      {isLoading ? <MetricSkeleton /> : (
+      {!isLoading ? (
         <div className="grid gap-3 sm:grid-cols-3">
-          {metricCards.map(({ label, value, icon: Icon, tone }) => (
+          {[
+            {
+              label: "Scheduled",
+              value: metrics.scheduled,
+              icon: CalendarCheck2,
+              tone: "text-emerald-700 bg-emerald-50 ring-emerald-200",
+            },
+            {
+              label: "Pending",
+              value: metrics.pending,
+              icon: CalendarClock,
+              tone: "text-amber-700 bg-amber-50 ring-amber-200",
+            },
+            {
+              label: "Cancelled",
+              value: metrics.cancelled,
+              icon: CalendarX2,
+              tone: "text-rose-700 bg-rose-50 ring-rose-200",
+            },
+          ].map(({ label, value, icon: Icon, tone }) => (
             <div
               key={label}
               className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-white px-4 py-4"
@@ -247,7 +300,13 @@ export default function AppointmentsPage() {
             </div>
           ))}
         </div>
-      )}
+      ) : null}
+
+      {actionError ? (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          {actionError}
+        </div>
+      ) : null}
 
       {isError ? (
         <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-900">
@@ -255,11 +314,6 @@ export default function AppointmentsPage() {
           <div className="min-w-0 flex-1">
             <p className="font-semibold">Unable to load appointments</p>
             <p className="mt-1 text-rose-800/90">{getApiErrorMessage(error)}</p>
-            <p className="mt-2 text-xs text-rose-800/70">
-              Ensure the API is running at{" "}
-              <code className="rounded bg-white/70 px-1">http://localhost:5000</code>{" "}
-              and CORS allows this origin.
-            </p>
             <button
               type="button"
               onClick={() => void refetch()}
@@ -279,9 +333,9 @@ export default function AppointmentsPage() {
             <table className="min-w-full text-left text-sm">
               <thead className="bg-[var(--table-head)] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
                 <tr>
-                  <th className="px-4 py-3">Patient Name</th>
-                  <th className="px-4 py-3">Practitioner</th>
-                  <th className="px-4 py-3">Scheduled Date / Time</th>
+                  <th className="px-4 py-3">Patient Full Name</th>
+                  <th className="px-4 py-3">Date &amp; Time</th>
+                  <th className="px-4 py-3">Reason</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -295,91 +349,80 @@ export default function AppointmentsPage() {
                     >
                       No appointments yet. Click{" "}
                       <span className="font-semibold text-[var(--ink)]">
-                        Add Appointment
+                        New Appointment
                       </span>{" "}
-                      to create one.
+                      to schedule one with a patient from your directory.
                     </td>
                   </tr>
                 ) : (
-                  appointments.map((row) => (
-                    <tr key={row.id} className="transition hover:bg-slate-50/80">
-                      <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
-                        {row.patientName ?? "—"}
-                      </td>
-                      <td className="px-4 py-3.5 text-[var(--ink-muted)]">
-                        {row.practitionerName ?? "—"}
-                      </td>
-                      <td className="px-4 py-3.5 text-[var(--ink)]">
-                        {formatAppointmentDate(row.scheduledAt)}
-                        <span className="mt-0.5 block text-xs text-[var(--ink-muted)]">
-                          {row.durationMinutes} min
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <StatusBadge status={row.status} />
-                      </td>
-                      <td className="relative px-4 py-3.5 text-right">
-                        <button
-                          type="button"
-                          aria-label={`Actions for ${row.patientName ?? row.id}`}
-                          onClick={() =>
-                            setOpenMenuId((current) =>
-                              current === row.id ? null : row.id,
-                            )
-                          }
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-slate-100 hover:text-[var(--ink)]"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
+                  appointments.map((row) => {
+                    const name = patientFullName(row);
+                    const isCancelled = row.status === "Cancelled";
 
-                        {openMenuId === row.id ? (
-                          <div className="absolute right-4 z-10 mt-1 w-40 overflow-hidden rounded-xl border border-[var(--line)] bg-white py-1 text-left shadow-lg">
+                    return (
+                      <tr key={row.id} className="transition hover:bg-slate-50/80">
+                        <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
+                          {name}
+                          {row.patientEmail ? (
+                            <span className="mt-0.5 block text-xs font-normal text-[var(--ink-muted)]">
+                              {row.patientEmail}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-[var(--ink)]">
+                          {formatAppointmentDate(
+                            row.appointmentDate || row.scheduledAt,
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                          {row.reason?.trim() || "—"}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <StatusBadge status={row.status} />
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="inline-flex items-center gap-2">
                             <button
                               type="button"
-                              className="block w-full px-3 py-2 text-left text-sm text-[var(--ink)] hover:bg-slate-50"
-                              onClick={() => setOpenMenuId(null)}
-                            >
-                              View details
-                            </button>
-                            <button
-                              type="button"
-                              className="block w-full px-3 py-2 text-left text-sm text-[var(--ink)] hover:bg-slate-50"
-                              onClick={() => setOpenMenuId(null)}
+                              disabled={isCancelled || updateMutation.isPending}
+                              onClick={() => openReschedule(row)}
+                              className="rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-slate-50 disabled:opacity-40"
                             >
                               Reschedule
                             </button>
                             <button
                               type="button"
-                              className="block w-full px-3 py-2 text-left text-sm text-rose-700 hover:bg-rose-50"
-                              onClick={() => setOpenMenuId(null)}
+                              disabled={isCancelled || cancelMutation.isPending}
+                              onClick={() => void onCancel(row.id)}
+                              className="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40"
                             >
                               Cancel
                             </button>
                           </div>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
 
           <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
-            Showing {metrics.total} appointment{metrics.total === 1 ? "" : "s"} from
-            the CarePulse API
+            Showing {metrics.total} appointment{metrics.total === 1 ? "" : "s"}{" "}
+            linked to Patient records
           </div>
         </div>
       ) : null}
 
-      {/* Create appointment modal */}
-      {isModalOpen ? (
+      {/* New Appointment modal */}
+      {isCreateOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button
             type="button"
             aria-label="Close dialog backdrop"
             className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
-            onClick={closeModal}
+            onClick={closeCreate}
           />
 
           <div
@@ -394,160 +437,209 @@ export default function AppointmentsPage() {
                   id="create-appointment-title"
                   className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]"
                 >
-                  Add Appointment
+                  New Appointment
                 </h2>
                 <p className="mt-1 text-sm text-[var(--ink-muted)]">
-                  Schedule a conflict-checked clinical encounter.
+                  Choose a patient from the clinical directory and schedule the visit.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={closeModal}
+                onClick={closeCreate}
                 className="rounded-lg p-1.5 text-[var(--ink-muted)] hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={onSubmit} className="space-y-4 px-5 py-4">
+            <form onSubmit={onCreateSubmit} className="space-y-4 px-5 py-4">
               <label className="block space-y-1.5 text-sm">
                 <span className="font-medium text-[var(--ink)]">Patient</span>
                 <select
                   required
-                  value={form.patientId}
+                  value={createForm.patientId}
                   onChange={(e) =>
-                    setForm((prev) => ({ ...prev, patientId: e.target.value }))
-                  }
-                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
-                >
-                  <option value="">Select patient…</option>
-                  {patients.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.firstName} {user.lastName} ({user.email})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-[var(--ink)]">Practitioner</span>
-                <select
-                  required
-                  value={form.practitionerId}
-                  onChange={(e) =>
-                    setForm((prev) => ({
+                    setCreateForm((prev) => ({
                       ...prev,
-                      practitionerId: e.target.value,
+                      patientId: e.target.value,
                     }))
                   }
                   className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
                 >
-                  <option value="">Select practitioner…</option>
-                  {practitioners.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.firstName} {user.lastName} ({user.role})
+                  <option value="">Select patient…</option>
+                  {patients.map((patient) => (
+                    <option key={patient.id} value={patient.id}>
+                      {patient.firstName} {patient.lastName} ({patient.email})
                     </option>
                   ))}
                 </select>
               </label>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-[var(--ink)]">
-                    Scheduled at
-                  </span>
-                  <input
-                    required
-                    type="datetime-local"
-                    value={form.scheduledAt}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        scheduledAt: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
-                  />
-                </label>
-
-                <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-[var(--ink)]">
-                    Duration (minutes)
-                  </span>
-                  <input
-                    required
-                    type="number"
-                    min={5}
-                    max={480}
-                    value={form.durationMinutes}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        durationMinutes: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
-                  />
-                </label>
-              </div>
-
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-[var(--ink)]">Notes</span>
-                <textarea
-                  rows={3}
-                  value={form.notes}
+                <span className="font-medium text-[var(--ink)]">Date / Time</span>
+                <input
+                  required
+                  type="datetime-local"
+                  value={createForm.appointmentDate}
                   onChange={(e) =>
-                    setForm((prev) => ({ ...prev, notes: e.target.value }))
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      appointmentDate: e.target.value,
+                    }))
                   }
-                  placeholder="Optional clinical notes"
-                  className="w-full resize-none rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
                 />
               </label>
 
-              {usersQuery.isError ? (
+              <label className="block space-y-1.5 text-sm">
+                <span className="font-medium text-[var(--ink)]">Reason</span>
+                <input
+                  maxLength={500}
+                  value={createForm.reason}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({ ...prev, reason: e.target.value }))
+                  }
+                  placeholder="e.g. Follow-up consult"
+                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                />
+              </label>
+
+              <label className="block space-y-1.5 text-sm">
+                <span className="font-medium text-[var(--ink)]">Status</span>
+                <select
+                  value={createForm.status}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      status: e.target.value as AppointmentStatus,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="Scheduled">Scheduled</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+              </label>
+
+              {patientsQuery.isError ? (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Could not load users for the selectors. Register Patient /
-                  Practitioner accounts via the API first.
+                  Could not load patients. Open the Patients page and try again.
                 </p>
               ) : null}
 
-              {patients.length === 0 || practitioners.length === 0 ? (
+              {patients.length === 0 ? (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Need at least one Patient and one Practitioner user. Seeded admin
-                  alone is not enough — register roles via{" "}
-                  <code>POST /api/auth/register</code>.
+                  No patients found. Add a patient in the Patients module first.
                 </p>
               ) : null}
 
-              {formError ? (
+              {createError ? (
                 <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
-                  {formError}
+                  {createError}
                 </p>
               ) : null}
 
               <div className="flex items-center justify-end gap-2 border-t border-[var(--line)] pt-4">
                 <button
                   type="button"
-                  onClick={closeModal}
+                  onClick={closeCreate}
                   className="rounded-xl px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
                 >
-                  Cancel
+                  Close
                 </button>
                 <button
                   type="submit"
-                  disabled={createMutation.isPending}
+                  disabled={createMutation.isPending || patients.length === 0}
                   className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
                 >
                   {createMutation.isPending ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Saving…
+                      Scheduling…
                     </>
                   ) : (
                     <>
                       <Plus className="h-4 w-4" />
-                      Create appointment
+                      Schedule appointment
                     </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Reschedule modal */}
+      {rescheduleTarget ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close dialog backdrop"
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+            onClick={() => {
+              if (!updateMutation.isPending) setRescheduleTarget(null);
+            }}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reschedule-title"
+            className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl"
+          >
+            <h2
+              id="reschedule-title"
+              className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]"
+            >
+              Reschedule appointment
+            </h2>
+            <p className="mt-1 text-sm text-[var(--ink-muted)]">
+              {patientFullName(rescheduleTarget)}
+              {rescheduleTarget.reason
+                ? ` · ${rescheduleTarget.reason}`
+                : ""}
+            </p>
+
+            <form onSubmit={onRescheduleSubmit} className="mt-4 space-y-4">
+              <label className="block space-y-1.5 text-sm">
+                <span className="font-medium text-[var(--ink)]">New date / time</span>
+                <input
+                  required
+                  type="datetime-local"
+                  value={rescheduleDate}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                />
+              </label>
+
+              {rescheduleError ? (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
+                  {rescheduleError}
+                </p>
+              ) : null}
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={updateMutation.isPending}
+                  onClick={() => setRescheduleTarget(null)}
+                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={updateMutation.isPending}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+                >
+                  {updateMutation.isPending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Saving…
+                    </>
+                  ) : (
+                    "Save new time"
                   )}
                 </button>
               </div>

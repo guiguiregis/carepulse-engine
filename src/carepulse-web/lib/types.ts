@@ -1,4 +1,5 @@
 export type AppointmentStatus =
+  | "Pending"
   | "Scheduled"
   | "Confirmed"
   | "InProgress"
@@ -11,23 +12,41 @@ export interface Appointment {
   id: string;
   patientId: string;
   practitionerId: string;
+  patientFirstName?: string | null;
+  patientLastName?: string | null;
+  patientEmail?: string | null;
   patientName?: string | null;
   practitionerName?: string | null;
+  appointmentDate: string;
   scheduledAt: string;
   durationMinutes: number;
   endsAt: string;
   status: AppointmentStatus;
+  reason?: string | null;
   notes?: string | null;
   createdAt: string;
 }
 
-export interface CreateAppointmentRequest {
+export interface CreateAppointmentDto {
   patientId: string;
   practitionerId: string;
-  scheduledAt: string;
-  durationMinutes: number;
+  appointmentDate: string;
+  reason?: string;
+  status?: AppointmentStatus;
   notes?: string;
+  durationMinutes?: number;
 }
+
+export interface UpdateAppointmentDto {
+  appointmentDate?: string;
+  status?: AppointmentStatus;
+  reason?: string;
+  notes?: string;
+  durationMinutes?: number;
+}
+
+/** @deprecated Use CreateAppointmentDto */
+export type CreateAppointmentRequest = CreateAppointmentDto;
 
 export interface UserSummary {
   id: string;

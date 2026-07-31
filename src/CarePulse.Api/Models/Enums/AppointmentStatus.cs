@@ -5,10 +5,11 @@ namespace CarePulse.Api.Models.Enums;
 /// </summary>
 public enum AppointmentStatus
 {
-    Scheduled = 0,
-    Confirmed = 1,
-    InProgress = 2,
-    Completed = 3,
-    Cancelled = 4,
-    NoShow = 5
+    Pending = 0,
+    Scheduled = 1,
+    Confirmed = 2,
+    InProgress = 3,
+    Completed = 4,
+    Cancelled = 5,
+    NoShow = 6
 }

@@ -1,6 +1,6 @@
 # =============================================================================
-# CarePulse Engine — local / staging stack
-# Spins up PostgreSQL + the .NET 8 Web API with JWT auth and audit trail.
+# CarePulse Engine — Full-Stack Local / Staging Stack
+# Spins up PostgreSQL + .NET 8 Web API + Next.js 14 Web UI.
 # Usage: docker compose up --build -d
 # =============================================================================
 
@@ -14,8 +14,6 @@ services:
       POSTGRES_USER: carepulse
       POSTGRES_PASSWORD: carepulse_dev_password
     # Published on 15432 so local `dotnet run` can reach this DB.
-    # (Host 5432/5433 are already taken by the machine's Postgres.)
-    # Containers still use Host=db;Port=5432 on the Docker network.
     ports:
       - "15432:5432"
     volumes:
@@ -49,6 +47,23 @@ services:
       Jwt__Audience: CarePulse.Clients
       Jwt__ExpirationMinutes: "60"
       Swagger__Enabled: "true"
+    networks:
+      - carepulse-net
+
+  web:
+    build:
+      context: ./src/carepulse-web
+      dockerfile: Dockerfile
+    container_name: carepulse-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      # Communication avec l'API depuis le navigateur client
+      NEXT_PUBLIC_API_URL: http://localhost:8080/api
     networks:
       - carepulse-net
 

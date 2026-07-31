@@ -31,7 +31,13 @@ public class Appointment
     public int DurationMinutes { get; set; } = 30;
 
     [Required]
-    public AppointmentStatus Status { get; set; } = AppointmentStatus.Scheduled;
+    public AppointmentStatus Status { get; set; } = AppointmentStatus.Pending;
+
+    /// <summary>
+    /// Short clinical reason / visit purpose for the encounter.
+    /// </summary>
+    [MaxLength(500)]
+    public string? Reason { get; set; }
 
     /// <summary>
     /// Clinical notes. Treated as sensitive PHI for audit purposes.

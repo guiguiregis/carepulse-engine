@@ -84,6 +84,7 @@ public class ApplicationDbContext : DbContext
             .HasConversion<string>()
             .HasMaxLength(32);
 
+        entity.Property(a => a.Reason).HasMaxLength(500);
         entity.Property(a => a.Notes).HasMaxLength(4000);
         entity.Property(a => a.DurationMinutes).HasDefaultValue(30);
 

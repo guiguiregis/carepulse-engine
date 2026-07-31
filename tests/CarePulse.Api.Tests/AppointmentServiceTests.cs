@@ -16,7 +16,7 @@ using Moq;
 namespace CarePulse.Api.Tests;
 
 /// <summary>
-/// Unit tests for conflict-free appointment scheduling.
+/// Unit tests for conflict-free appointment scheduling with Patient entities.
 /// </summary>
 public class AppointmentServiceTests
 {
@@ -72,25 +72,49 @@ public class AppointmentServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_WhenNoOverlap_CreatesAppointment()
+    public async Task CreateAsync_WhenNoOverlap_CreatesAppointmentWithPatientDetails()
     {
         var (db, service) = CreateSut();
         var (patient, practitioner) = await SeedAsync(db);
 
-        var result = await service.CreateAsync(new CreateAppointmentRequest
+        var result = await service.CreateAsync(new CreateAppointmentDto
         {
             PatientId = patient.Id,
             PractitionerId = practitioner.Id,
-            ScheduledAt = DateTime.UtcNow.AddDays(1),
+            AppointmentDate = DateTime.UtcNow.AddDays(1),
             DurationMinutes = 30,
-            Notes = "Initial consult"
+            Status = AppointmentStatus.Scheduled,
+            Reason = "Initial consult",
+            Notes = "Bring prior labs"
         });
 
         Assert.NotEqual(Guid.Empty, result.Id);
         Assert.Equal(AppointmentStatus.Scheduled.ToString(), result.Status);
+        Assert.Equal("Pat", result.PatientFirstName);
+        Assert.Equal("IENT", result.PatientLastName);
+        Assert.Equal("patient@test.local", result.PatientEmail);
         Assert.Equal("Pat IENT", result.PatientName);
+        Assert.Equal("Initial consult", result.Reason);
+        Assert.Equal(result.AppointmentDate, result.ScheduledAt);
         Assert.Equal(1, await db.Appointments.CountAsync());
-        Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityName == nameof(Appointment) && a.Action == "CREATE"));
+        Assert.True(await db.AuditLogs.AnyAsync(a =>
+            a.EntityName == nameof(Appointment) && a.Action == "CREATE"));
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenPatientMissing_ThrowsNotFound()
+    {
+        var (db, service) = CreateSut();
+        var (_, practitioner) = await SeedAsync(db);
+
+        var act = async () => await service.CreateAsync(new CreateAppointmentDto
+        {
+            PatientId = Guid.NewGuid(),
+            PractitionerId = practitioner.Id,
+            AppointmentDate = DateTime.UtcNow.AddDays(1)
+        });
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(act);
     }
 
     [Fact]
@@ -101,20 +125,22 @@ public class AppointmentServiceTests
 
         var start = DateTime.UtcNow.AddDays(2).Date.AddHours(10);
 
-        await service.CreateAsync(new CreateAppointmentRequest
+        await service.CreateAsync(new CreateAppointmentDto
         {
             PatientId = patient.Id,
             PractitionerId = practitioner.Id,
-            ScheduledAt = start,
-            DurationMinutes = 60
+            AppointmentDate = start,
+            DurationMinutes = 60,
+            Status = AppointmentStatus.Scheduled
         });
 
-        var overlap = async () => await service.CreateAsync(new CreateAppointmentRequest
+        var overlap = async () => await service.CreateAsync(new CreateAppointmentDto
         {
             PatientId = patient.Id,
             PractitionerId = practitioner.Id,
-            ScheduledAt = start.AddMinutes(30),
-            DurationMinutes = 30
+            AppointmentDate = start.AddMinutes(30),
+            DurationMinutes = 30,
+            Status = AppointmentStatus.Pending
         });
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(overlap);
@@ -130,23 +156,81 @@ public class AppointmentServiceTests
 
         var start = DateTime.UtcNow.AddDays(3).Date.AddHours(9);
 
-        await service.CreateAsync(new CreateAppointmentRequest
+        await service.CreateAsync(new CreateAppointmentDto
         {
             PatientId = patient.Id,
             PractitionerId = practitioner.Id,
-            ScheduledAt = start,
-            DurationMinutes = 30
+            AppointmentDate = start,
+            DurationMinutes = 30,
+            Status = AppointmentStatus.Scheduled
         });
 
-        var second = await service.CreateAsync(new CreateAppointmentRequest
+        var second = await service.CreateAsync(new CreateAppointmentDto
         {
             PatientId = patient.Id,
             PractitionerId = practitioner.Id,
-            ScheduledAt = start.AddMinutes(30),
-            DurationMinutes = 30
+            AppointmentDate = start.AddMinutes(30),
+            DurationMinutes = 30,
+            Status = AppointmentStatus.Scheduled
         });
 
         Assert.NotEqual(Guid.Empty, second.Id);
         Assert.Equal(2, await db.Appointments.CountAsync());
+    }
+
+    [Fact]
+    public async Task CancelAsync_SetsCancelledAndWritesAudit()
+    {
+        var (db, service) = CreateSut();
+        var (patient, practitioner) = await SeedAsync(db);
+
+        var created = await service.CreateAsync(new CreateAppointmentDto
+        {
+            PatientId = patient.Id,
+            PractitionerId = practitioner.Id,
+            AppointmentDate = DateTime.UtcNow.AddDays(4),
+            Status = AppointmentStatus.Scheduled
+        });
+
+        var cancelled = await service.CancelAsync(created.Id);
+
+        Assert.NotNull(cancelled);
+        Assert.Equal(AppointmentStatus.Cancelled.ToString(), cancelled!.Status);
+        Assert.True(await db.AuditLogs.AnyAsync(a =>
+            a.EntityName == nameof(Appointment)
+            && a.EntityId == created.Id.ToString()
+            && a.Action == "UPDATE"));
+    }
+
+    [Fact]
+    public async Task GetAllAsync_OrdersByAppointmentDateDescending()
+    {
+        var (db, service) = CreateSut();
+        var (patient, practitioner) = await SeedAsync(db);
+
+        var earlier = DateTime.UtcNow.AddDays(5).Date.AddHours(9);
+        var later = earlier.AddDays(1);
+
+        await service.CreateAsync(new CreateAppointmentDto
+        {
+            PatientId = patient.Id,
+            PractitionerId = practitioner.Id,
+            AppointmentDate = earlier,
+            DurationMinutes = 30,
+            Status = AppointmentStatus.Scheduled
+        });
+
+        await service.CreateAsync(new CreateAppointmentDto
+        {
+            PatientId = patient.Id,
+            PractitionerId = practitioner.Id,
+            AppointmentDate = later,
+            DurationMinutes = 30,
+            Status = AppointmentStatus.Scheduled
+        });
+
+        var all = await service.GetAllAsync();
+        Assert.Equal(2, all.Count);
+        Assert.True(all[0].AppointmentDate > all[1].AppointmentDate);
     }
 }

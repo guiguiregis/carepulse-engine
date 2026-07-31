@@ -6,24 +6,20 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
+  cancelAppointment,
   createAppointment,
-  getAppointments,
   getApiErrorMessage,
-  getUsers,
+  getAppointments,
+  updateAppointment,
 } from "@/lib/api";
-import type { CreateAppointmentRequest } from "@/lib/types";
+import type { CreateAppointmentDto, UpdateAppointmentDto } from "@/lib/types";
 
 export const appointmentKeys = {
   all: ["appointments"] as const,
   list: () => [...appointmentKeys.all, "list"] as const,
 };
 
-export const userKeys = {
-  all: ["users"] as const,
-  list: () => [...userKeys.all, "list"] as const,
-};
-
-/** Fetches appointments from GET /api/appointments. */
+/** Fetches appointments from GET /api/appointments (newest first). */
 export function useAppointments() {
   return useQuery({
     queryKey: appointmentKeys.list(),
@@ -31,12 +27,12 @@ export function useAppointments() {
   });
 }
 
-/** Creates an appointment and refreshes the appointments list on success. */
+/** Creates an appointment and invalidates the appointments list. */
 export function useCreateAppointment() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (payload: CreateAppointmentRequest) => createAppointment(payload),
+    mutationFn: (payload: CreateAppointmentDto) => createAppointment(payload),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: appointmentKeys.all });
     },
@@ -48,11 +44,42 @@ export function useCreateAppointment() {
   });
 }
 
-/** Loads users for the create-appointment patient / practitioner selectors. */
-export function useUsers() {
-  return useQuery({
-    queryKey: userKeys.list(),
-    queryFn: getUsers,
-    staleTime: 60_000,
+/** Updates an appointment (e.g. reschedule) and invalidates the list. */
+export function useUpdateAppointment() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: UpdateAppointmentDto;
+    }) => updateAppointment(id, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: appointmentKeys.all });
+    },
+    onError: (error) => {
+      if (process.env.NODE_ENV === "development") {
+        console.error("[useUpdateAppointment]", getApiErrorMessage(error));
+      }
+    },
+  });
+}
+
+/** Cancels an appointment and invalidates the list. */
+export function useCancelAppointment() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => cancelAppointment(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: appointmentKeys.all });
+    },
+    onError: (error) => {
+      if (process.env.NODE_ENV === "development") {
+        console.error("[useCancelAppointment]", getApiErrorMessage(error));
+      }
+    },
   });
 }

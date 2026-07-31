@@ -87,3 +87,12 @@ export function emailFromJwt(payload: JwtPayload): string | undefined {
     payload["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"];
   return typeof emailClaim === "string" ? emailClaim : undefined;
 }
+
+export function userIdFromJwt(payload: JwtPayload): string | undefined {
+  const idClaim =
+    payload.sub ??
+    payload[
+      "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"
+    ];
+  return typeof idClaim === "string" && idClaim.length > 0 ? idClaim : undefined;
+}

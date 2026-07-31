@@ -6,7 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace CarePulse.Api.Controllers;
 
 /// <summary>
-/// Appointment scheduling endpoints with conflict-free practitioner booking.
+/// Appointment scheduling endpoints with Patient-linked, conflict-free booking.
+/// Mutations flow through EF Core SaveChanges and are captured by the audit interceptor.
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
@@ -22,7 +23,7 @@ public class AppointmentsController : ControllerBase
     }
 
     /// <summary>
-    /// Creates an appointment after verifying the practitioner has no schedule overlap.
+    /// Creates an appointment after verifying the Patient exists and the practitioner has no overlap.
     /// </summary>
     [HttpPost]
     [Authorize(Roles = "Admin,Practitioner")]
@@ -30,7 +31,7 @@ public class AppointmentsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AppointmentDto>> Create(
-        [FromBody] CreateAppointmentRequest request,
+        [FromBody] CreateAppointmentDto request,
         CancellationToken cancellationToken)
     {
         var appointment = await _appointmentService.CreateAsync(request, cancellationToken);
@@ -38,7 +39,7 @@ public class AppointmentsController : ControllerBase
     }
 
     /// <summary>
-    /// Lists all appointments (newest first) for clinical dashboards.
+    /// Lists all appointments ordered by AppointmentDate descending.
     /// </summary>
     [HttpGet]
     [Authorize(Roles = "Admin,Practitioner")]
@@ -51,7 +52,7 @@ public class AppointmentsController : ControllerBase
     }
 
     /// <summary>
-    /// Returns a single appointment by identifier.
+    /// Returns a single appointment by identifier (includes Patient details).
     /// </summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status200OK)]
@@ -65,7 +66,7 @@ public class AppointmentsController : ControllerBase
     }
 
     /// <summary>
-    /// Lists appointments for a practitioner, ordered by start time.
+    /// Lists appointments for a practitioner, newest AppointmentDate first.
     /// </summary>
     [HttpGet("practitioner/{practitionerId:guid}")]
     [Authorize(Roles = "Admin,Practitioner")]
@@ -82,18 +83,34 @@ public class AppointmentsController : ControllerBase
     }
 
     /// <summary>
-    /// Updates appointment status and/or clinical notes.
+    /// Updates appointment date, status, reason, and/or clinical notes.
     /// </summary>
+    [HttpPut("{id:guid}")]
     [HttpPatch("{id:guid}")]
     [Authorize(Roles = "Admin,Practitioner")]
     [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AppointmentDto>> Update(
         Guid id,
-        [FromBody] UpdateAppointmentRequest request,
+        [FromBody] UpdateAppointmentDto request,
         CancellationToken cancellationToken)
     {
         var appointment = await _appointmentService.UpdateAsync(id, request, cancellationToken);
+        return appointment is null ? NotFound() : Ok(appointment);
+    }
+
+    /// <summary>
+    /// Cancels an appointment (Status = Cancelled). Audited via SaveChanges interceptor.
+    /// </summary>
+    [HttpPost("{id:guid}/cancel")]
+    [Authorize(Roles = "Admin,Practitioner")]
+    [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AppointmentDto>> Cancel(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var appointment = await _appointmentService.CancelAsync(id, cancellationToken);
         return appointment is null ? NotFound() : Ok(appointment);
     }
 }
