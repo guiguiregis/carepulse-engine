@@ -1,0 +1,57 @@
+# =============================================================================
+# CarePulse Engine — local / staging stack
+# Spins up PostgreSQL + the .NET 8 Web API with JWT auth and audit trail.
+# Usage: docker compose up --build
+# =============================================================================
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: carepulse-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: carepulse
+      POSTGRES_USER: carepulse
+      POSTGRES_PASSWORD: carepulse_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - carepulse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carepulse -d carepulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - carepulse-net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: carepulse-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: >-
+        Host=db;Port=5432;Database=carepulse;Username=carepulse;Password=carepulse_dev_password
+      Jwt__Secret: CarePulse_Dev_Only_Change_Me_32chars!
+      Jwt__Issuer: CarePulse.Engine
+      Jwt__Audience: CarePulse.Clients
+      Jwt__ExpirationMinutes: "60"
+      Swagger__Enabled: "true"
+    networks:
+      - carepulse-net
+
+volumes:
+  carepulse_pgdata:
+
+networks:
+  carepulse-net:
+    driver: bridge
