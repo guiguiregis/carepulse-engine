@@ -1,0 +1,48 @@
+export type AppointmentStatus =
+  | "Scheduled"
+  | "Confirmed"
+  | "InProgress"
+  | "Completed"
+  | "Cancelled"
+  | "NoShow"
+  | string;
+
+export interface Appointment {
+  id: string;
+  patientId: string;
+  practitionerId: string;
+  patientName?: string | null;
+  practitionerName?: string | null;
+  scheduledAt: string;
+  durationMinutes: number;
+  endsAt: string;
+  status: AppointmentStatus;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface CreateAppointmentRequest {
+  patientId: string;
+  practitionerId: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  notes?: string;
+}
+
+export interface UserSummary {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  expiresAt: string;
+  userId: string;
+  email: string;
+  role: string;
+  fullName: string;
+}

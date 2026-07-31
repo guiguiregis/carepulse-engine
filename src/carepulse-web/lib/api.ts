@@ -3,8 +3,15 @@ import axios, {
   type AxiosInstance,
   type InternalAxiosRequestConfig,
 } from "axios";
+import type {
+  Appointment,
+  AuthResponse,
+  CreateAppointmentRequest,
+  UserSummary,
+} from "@/lib/types";
 
 const TOKEN_KEY = "carepulse.accessToken";
+const USER_KEY = "carepulse.user";
 
 export interface ApiErrorPayload {
   traceId?: string;
@@ -34,7 +41,59 @@ function readToken(): string | null {
 function clearSession() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem("carepulse.user");
+  localStorage.removeItem(USER_KEY);
+}
+
+export function setAccessToken(token: string) {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function getAccessToken(): string | null {
+  return readToken();
+}
+
+/**
+ * Ensures a JWT exists for local development by logging in as the seeded admin
+ * when no token is present. Production UIs should replace this with a real login flow.
+ */
+export async function ensureAuthenticated(): Promise<void> {
+  if (readToken()) return;
+
+  const { data } = await api.post<AuthResponse>("/auth/login", {
+    email: "admin@carepulse.local",
+    password: "ChangeMe_Admin!234",
+  });
+
+  setAccessToken(data.accessToken);
+  localStorage.setItem(
+    USER_KEY,
+    JSON.stringify({
+      userId: data.userId,
+      email: data.email,
+      role: data.role,
+      fullName: data.fullName,
+    }),
+  );
+}
+
+export async function getAppointments(): Promise<Appointment[]> {
+  await ensureAuthenticated();
+  const { data } = await api.get<Appointment[]>("/appointments");
+  return data;
+}
+
+export async function createAppointment(
+  payload: CreateAppointmentRequest,
+): Promise<Appointment> {
+  await ensureAuthenticated();
+  const { data } = await api.post<Appointment>("/appointments", payload);
+  return data;
+}
+
+export async function getUsers(): Promise<UserSummary[]> {
+  await ensureAuthenticated();
+  const { data } = await api.get<UserSummary[]>("/users");
+  return data;
 }
 
 /** Normalize Axios / unknown errors for UI consumers. */
