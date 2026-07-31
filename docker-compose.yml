@@ -54,6 +54,9 @@ services:
     build:
       context: ./src/carepulse-web
       dockerfile: Dockerfile
+      args:
+        # Must be set at build time — Next.js inlines NEXT_PUBLIC_* into the client bundle.
+        NEXT_PUBLIC_API_URL: http://localhost:8080/api
     container_name: carepulse-web
     restart: unless-stopped
     depends_on:
@@ -62,7 +65,6 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: production
-      # Communication avec l'API depuis le navigateur client
       NEXT_PUBLIC_API_URL: http://localhost:8080/api
     networks:
       - carepulse-net

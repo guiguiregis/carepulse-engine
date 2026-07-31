@@ -24,9 +24,9 @@ const tiles = [
 
 export default function DashboardHomePage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div>
-        <h1 className="font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--ink)]">
+        <h1 className="font-[family-name:var(--font-display)] text-2xl tracking-tight text-[var(--ink)] sm:text-3xl">
           Dashboard
         </h1>
         <p className="mt-1 text-sm text-[var(--ink-muted)]">
@@ -34,19 +34,19 @@ export default function DashboardHomePage() {
         </p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {tiles.map(({ href, title, description, icon: Icon }) => (
           <Link
             key={href}
             href={href}
-            className="group rounded-2xl border border-[var(--line)] bg-white p-5 transition hover:border-teal-200 hover:shadow-sm"
+            className="group rounded-2xl border border-[var(--line)] bg-white p-4 transition hover:border-teal-200 hover:shadow-sm sm:p-5"
           >
             <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-ink)]">
               <Icon className="h-5 w-5" />
             </div>
             <h2 className="text-base font-semibold text-[var(--ink)]">{title}</h2>
             <p className="mt-1 text-sm text-[var(--ink-muted)]">{description}</p>
-            <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-[var(--accent)]">
+            <span className="mt-4 inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-[var(--accent)]">
               Open
               <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
             </span>

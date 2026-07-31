@@ -132,3 +132,50 @@ export interface RegisterData {
   lastName: string;
   role: RegisterRole;
 }
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  createdAt: string;
+}
+
+export interface UpdateProfileDto {
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+export interface ChangePasswordDto {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export type NotificationType = "Appointment" | "Profile" | "Audit" | "System" | string;
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  isRead: boolean;
+  createdAt: string;
+  link?: string | null;
+}
+
+export interface NotificationPreferences {
+  emailAppointments: boolean;
+  emailAuditAlerts: boolean;
+}
+
+export interface GeneralSettings {
+  theme: "system" | "light" | "dark";
+  language: "en" | "fr";
+}
+
+export interface SecuritySettings {
+  sessionTimeoutMinutes: number;
+  acknowledgeHipaaRetention: boolean;
+}

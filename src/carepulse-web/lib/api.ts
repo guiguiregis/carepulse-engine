@@ -12,10 +12,14 @@ import type {
   UpdateAppointmentDto,
   CreatePatientDto,
   LoginCredentials,
+  AppNotification,
+  ChangePasswordDto,
   PagedResult,
   Patient,
   RegisterData,
   UpdatePatientDto,
+  UpdateProfileDto,
+  UserProfile,
   UserSummary,
 } from "@/lib/types";
 
@@ -30,7 +34,7 @@ export interface ApiErrorPayload {
 
 /** Base URL: env override, else local CarePulse.Api launch profile. */
 export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api";
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5050/api";
 
 export const api: AxiosInstance = axios.create({
   baseURL: API_URL,
@@ -121,6 +125,45 @@ export async function getAuditLogs(params?: {
     },
   });
   return data;
+}
+
+export async function getMyProfile(): Promise<UserProfile> {
+  const { data } = await api.get<UserProfile>("/users/me");
+  return data;
+}
+
+export async function updateMyProfile(
+  payload: UpdateProfileDto,
+): Promise<UserProfile> {
+  const { data } = await api.put<UserProfile>("/users/me", payload);
+  return data;
+}
+
+export async function changeMyPassword(
+  payload: ChangePasswordDto,
+): Promise<void> {
+  await api.put("/users/me/password", payload);
+}
+
+export async function getNotifications(): Promise<AppNotification[]> {
+  const { data } = await api.get<AppNotification[]>("/notifications");
+  return data;
+}
+
+export async function getUnreadNotificationCount(): Promise<number> {
+  const { data } = await api.get<{ count: number }>("/notifications/unread-count");
+  return data.count;
+}
+
+export async function markNotificationRead(
+  id: string,
+): Promise<AppNotification> {
+  const { data } = await api.put<AppNotification>(`/notifications/${id}/read`);
+  return data;
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await api.put("/notifications/read-all");
 }
 
 /** Normalize Axios / unknown errors for UI consumers. */

@@ -25,7 +25,7 @@ npm run dev
 ```
 
 Dashboard: http://localhost:3000/dashboard/appointments  
-Axios client targets `http://localhost:5000/api` (see `carepulse-web/.env.local`).
+Axios client targets `http://localhost:5050/api` (see `carepulse-web/.env.local`).
 
 ## Quick start (Docker)
 

@@ -57,7 +57,7 @@ function Toast({
     <div
       role="status"
       className={cn(
-        "fixed bottom-6 right-6 z-[60] flex max-w-sm items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-lg",
+        "fixed bottom-4 left-4 right-4 z-[60] flex max-w-sm items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-lg sm:left-auto sm:right-6 sm:bottom-6",
         toast.tone === "success"
           ? "border-emerald-200 bg-emerald-50 text-emerald-950"
           : "border-rose-200 bg-rose-50 text-rose-950",
@@ -175,10 +175,10 @@ export default function PatientsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--ink)]">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="font-[family-name:var(--font-display)] text-2xl tracking-tight text-[var(--ink)] sm:text-3xl">
             Patients
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--ink-muted)]">
@@ -187,11 +187,11 @@ export default function PatientsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <button
             type="button"
             onClick={() => void refetch()}
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--ink)] transition hover:bg-slate-50"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--ink)] transition hover:bg-slate-50 sm:flex-none"
           >
             <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
             Refresh
@@ -199,7 +199,7 @@ export default function PatientsPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 sm:flex-none"
           >
             <Plus className="h-4 w-4" />
             Add Patient
@@ -215,7 +215,7 @@ export default function PatientsPage() {
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search by name, email, or phone…"
-            className="w-full rounded-xl border border-[var(--line)] bg-white py-2.5 pl-9 pr-3 text-sm text-[var(--ink)] outline-none ring-[var(--accent)] placeholder:text-slate-400 focus:ring-2"
+            className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white py-2.5 pl-9 pr-3 text-sm text-[var(--ink)] outline-none ring-[var(--accent)] placeholder:text-slate-400 focus:ring-2"
           />
         </label>
         {debouncedSearch ? (
@@ -234,7 +234,7 @@ export default function PatientsPage() {
             <button
               type="button"
               onClick={() => void refetch()}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-rose-900 px-3 py-1.5 text-xs font-semibold text-white"
+              className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-rose-900 px-3 py-1.5 text-xs font-semibold text-white"
             >
               Try again
             </button>
@@ -245,104 +245,162 @@ export default function PatientsPage() {
       {isLoading ? (
         <TableSkeleton />
       ) : !isError ? (
-        <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-[var(--table-head)] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                <tr>
-                  <th className="px-4 py-3">Full Name</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Phone</th>
-                  <th className="px-4 py-3">Date of Birth</th>
-                  <th className="px-4 py-3">Blood Type</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--line)]">
-                {patients.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-16 text-center">
-                      <div className="mx-auto flex max-w-sm flex-col items-center gap-3 text-[var(--ink-muted)]">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-[var(--accent)] ring-1 ring-teal-100">
-                          <Users className="h-5 w-5" />
-                        </div>
-                        <p>
-                          {debouncedSearch
-                            ? `No patients match “${debouncedSearch}”.`
-                            : "No patients yet. Click Add Patient to create one."}
-                        </p>
-                        {!debouncedSearch ? (
-                          <button
-                            type="button"
-                            onClick={openCreate}
-                            className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white hover:bg-teal-700"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                            Add Patient
-                          </button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  patients.map((patient) => (
-                    <tr
-                      key={patient.id}
-                      className="transition hover:bg-slate-50/80"
-                    >
-                      <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
+        <>
+          {/* Mobile cards */}
+          <div className="space-y-3 md:hidden">
+            {patients.length === 0 ? (
+              <div className="rounded-2xl border border-[var(--line)] bg-white px-4 py-12 text-center text-[var(--ink-muted)]">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-[var(--accent)] ring-1 ring-teal-100">
+                  <Users className="h-5 w-5" />
+                </div>
+                <p>
+                  {debouncedSearch
+                    ? `No patients match “${debouncedSearch}”.`
+                    : "No patients yet. Click Add Patient to create one."}
+                </p>
+              </div>
+            ) : (
+              patients.map((patient) => (
+                <article
+                  key={patient.id}
+                  className="rounded-2xl border border-[var(--line)] bg-white p-4"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="truncate font-semibold text-[var(--ink)]">
                         {patient.firstName} {patient.lastName}
-                      </td>
-                      <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                      </h2>
+                      <p className="mt-0.5 truncate text-sm text-[var(--ink-muted)]">
                         {patient.email}
-                      </td>
-                      <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                      </p>
+                    </div>
+                    {patient.bloodType ? (
+                      <span className="shrink-0 rounded-md bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-900 ring-1 ring-inset ring-teal-200">
+                        {patient.bloodType}
+                      </span>
+                    ) : null}
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <dt className="text-[11px] uppercase tracking-wide text-[var(--ink-muted)]">
+                        Phone
+                      </dt>
+                      <dd className="text-[var(--ink)]">
                         {patient.phoneNumber || "—"}
-                      </td>
-                      <td className="px-4 py-3.5 text-[var(--ink)]">
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] uppercase tracking-wide text-[var(--ink-muted)]">
+                        Date of birth
+                      </dt>
+                      <dd className="text-[var(--ink)]">
                         {formatDateOfBirth(patient.dateOfBirth)}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {patient.bloodType ? (
-                          <span className="inline-flex items-center rounded-md bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-900 ring-1 ring-inset ring-teal-200">
-                            {patient.bloodType}
-                          </span>
-                        ) : (
-                          <span className="text-[var(--ink-muted)]">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            aria-label={`Edit ${patient.firstName} ${patient.lastName}`}
-                            onClick={() => openEdit(patient)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-slate-100 hover:text-[var(--ink)]"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Delete ${patient.firstName} ${patient.lastName}`}
-                            onClick={() => setDeleteTarget(patient)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-rose-50 hover:text-rose-700"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(patient)}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--line)] text-sm font-medium text-[var(--ink)]"
+                    >
+                      <Pencil className="h-4 w-4" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(patient)}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-rose-200 text-sm font-medium text-rose-700"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Delete
+                    </button>
+                  </div>
+                </article>
+              ))
+            )}
           </div>
 
-          <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
-            Showing {patients.length} patient{patients.length === 1 ? "" : "s"}
-            {debouncedSearch ? " matching search" : ""} from the CarePulse API
+          {/* Desktop table */}
+          <div className="hidden overflow-hidden rounded-2xl border border-[var(--line)] bg-white md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-[var(--table-head)] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Full Name</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Phone</th>
+                    <th className="px-4 py-3">Date of Birth</th>
+                    <th className="px-4 py-3">Blood Type</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)]">
+                  {patients.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-16 text-center text-[var(--ink-muted)]">
+                        {debouncedSearch
+                          ? `No patients match “${debouncedSearch}”.`
+                          : "No patients yet. Click Add Patient to create one."}
+                      </td>
+                    </tr>
+                  ) : (
+                    patients.map((patient) => (
+                      <tr key={patient.id} className="transition hover:bg-slate-50/80">
+                        <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
+                          {patient.firstName} {patient.lastName}
+                        </td>
+                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                          {patient.email}
+                        </td>
+                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                          {patient.phoneNumber || "—"}
+                        </td>
+                        <td className="px-4 py-3.5 text-[var(--ink)]">
+                          {formatDateOfBirth(patient.dateOfBirth)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {patient.bloodType ? (
+                            <span className="inline-flex items-center rounded-md bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-900 ring-1 ring-inset ring-teal-200">
+                              {patient.bloodType}
+                            </span>
+                          ) : (
+                            <span className="text-[var(--ink-muted)]">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Edit ${patient.firstName} ${patient.lastName}`}
+                              onClick={() => openEdit(patient)}
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-slate-100 hover:text-[var(--ink)]"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${patient.firstName} ${patient.lastName}`}
+                              onClick={() => setDeleteTarget(patient)}
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-rose-50 hover:text-rose-700"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
+              Showing {patients.length} patient{patients.length === 1 ? "" : "s"}
+              {debouncedSearch ? " matching search" : ""} from the CarePulse API
+            </div>
           </div>
-        </div>
+        </>
       ) : null}
 
       <PatientFormModal
@@ -356,7 +414,7 @@ export default function PatientsPage() {
       />
 
       {deleteTarget ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
           <button
             type="button"
             aria-label="Close dialog backdrop"
@@ -369,7 +427,7 @@ export default function PatientsPage() {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="delete-patient-title"
-            className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl"
+            className="relative z-10 mx-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl"
           >
             <h2
               id="delete-patient-title"
@@ -384,12 +442,12 @@ export default function PatientsPage() {
               </span>
               . Patients with existing appointments cannot be deleted.
             </p>
-            <div className="mt-5 flex items-center justify-end gap-2">
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
               <button
                 type="button"
                 disabled={deleteMutation.isPending}
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-xl px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
               >
                 Cancel
               </button>
@@ -397,7 +455,7 @@ export default function PatientsPage() {
                 type="button"
                 disabled={deleteMutation.isPending}
                 onClick={() => void confirmDelete()}
-                className="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
               >
                 {deleteMutation.isPending ? (
                   <>

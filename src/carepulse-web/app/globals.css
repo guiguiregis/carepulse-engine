@@ -32,3 +32,10 @@ body {
 * {
   box-sizing: border-box;
 }
+
+/* Shared interactive sizing for mobile touch targets */
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+

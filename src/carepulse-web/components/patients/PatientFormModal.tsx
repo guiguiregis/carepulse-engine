@@ -84,7 +84,7 @@ export function PatientFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
       <button
         type="button"
         aria-label="Close dialog backdrop"
@@ -96,10 +96,10 @@ export function PatientFormModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="patient-form-title"
-        className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--line)] bg-white shadow-xl"
+        className="relative z-10 mx-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--line)] bg-white shadow-xl"
       >
-        <div className="sticky top-0 flex items-start justify-between border-b border-[var(--line)] bg-white px-5 py-4">
-          <div>
+        <div className="sticky top-0 flex items-start justify-between border-b border-[var(--line)] bg-white px-4 py-4 sm:px-5">
+          <div className="min-w-0 pr-2">
             <h2
               id="patient-form-title"
               className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]"
@@ -111,14 +111,14 @@ export function PatientFormModal({
           <button
             type="button"
             onClick={close}
-            className="rounded-lg p-1.5 text-[var(--ink-muted)] hover:bg-slate-100"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-slate-100"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <form onSubmit={handleSubmit} className="space-y-4 px-4 py-4 sm:px-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block space-y-1.5 text-sm">
               <span className="font-medium text-[var(--ink)]">First name</span>
               <input
@@ -128,7 +128,7 @@ export function PatientFormModal({
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, firstName: e.target.value }))
                 }
-                className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
               />
             </label>
 
@@ -141,7 +141,7 @@ export function PatientFormModal({
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, lastName: e.target.value }))
                 }
-                className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
               />
             </label>
           </div>
@@ -156,11 +156,11 @@ export function PatientFormModal({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, email: e.target.value }))
               }
-              className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+              className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
             />
           </label>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block space-y-1.5 text-sm">
               <span className="font-medium text-[var(--ink)]">Phone</span>
               <input
@@ -171,7 +171,7 @@ export function PatientFormModal({
                   setForm((prev) => ({ ...prev, phoneNumber: e.target.value }))
                 }
                 placeholder="+1 555 0100"
-                className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
               />
             </label>
 
@@ -183,7 +183,7 @@ export function PatientFormModal({
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, dateOfBirth: e.target.value }))
                 }
-                className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
               />
             </label>
           </div>
@@ -195,7 +195,7 @@ export function PatientFormModal({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, bloodType: e.target.value }))
               }
-              className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+              className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
             >
               <option value="">Not specified</option>
               {BLOOD_TYPES.map((type) => (
@@ -226,18 +226,18 @@ export function PatientFormModal({
             </p>
           ) : null}
 
-          <div className="flex items-center justify-end gap-2 border-t border-[var(--line)] pt-4">
+          <div className="flex flex-col-reverse gap-2 border-t border-[var(--line)] pt-4 sm:flex-row sm:items-center sm:justify-end">
             <button
               type="button"
               onClick={close}
-              className="rounded-xl px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
             >
               {isSubmitting ? (
                 <>

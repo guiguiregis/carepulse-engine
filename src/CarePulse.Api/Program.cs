@@ -68,6 +68,8 @@ builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPatientService, PatientService>();
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
+builder.Services.AddScoped<IUserProfileService, UserProfileService>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
 
 // ---------------------------------------------------------------------------
 // JWT Bearer authentication + RBAC
@@ -107,10 +109,19 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("CarePulseWeb", policy =>
     {
-        policy
-            .WithOrigins(
+        // Include common Next.js ports — when Docker holds :3000, `next dev` often binds :3001.
+        // Axios surfaces blocked CORS as a generic "Network Error".
+        var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+            ??
+            [
                 "http://localhost:3000",
-                "http://127.0.0.1:3000")
+                "http://127.0.0.1:3000",
+                "http://localhost:3001",
+                "http://127.0.0.1:3001"
+            ];
+
+        policy
+            .WithOrigins(origins)
             .AllowAnyHeader()
             .AllowAnyMethod();
     });

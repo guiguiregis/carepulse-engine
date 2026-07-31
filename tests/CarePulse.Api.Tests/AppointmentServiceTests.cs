@@ -8,6 +8,7 @@ using CarePulse.Api.Models.Dtos;
 using CarePulse.Api.Models.Entities;
 using CarePulse.Api.Models.Enums;
 using CarePulse.Api.Services;
+using CarePulse.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -39,7 +40,21 @@ public class AppointmentServiceTests
             .Options;
 
         var db = new ApplicationDbContext(options);
-        var service = new AppointmentService(db, NullLogger<AppointmentService>.Instance);
+        var notifications = new Mock<INotificationService>();
+        notifications
+            .Setup(n => n.CreateAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = new AppointmentService(
+            db,
+            NullLogger<AppointmentService>.Instance,
+            notifications.Object);
         return (db, service);
     }
 

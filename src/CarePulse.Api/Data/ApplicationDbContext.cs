@@ -18,6 +18,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Patient> Patients => Set<Patient>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,6 +28,7 @@ public class ApplicationDbContext : DbContext
         ConfigurePatient(modelBuilder);
         ConfigureAppointment(modelBuilder);
         ConfigureAuditLog(modelBuilder);
+        ConfigureNotification(modelBuilder);
     }
 
     private static void ConfigureUser(ModelBuilder modelBuilder)
@@ -124,5 +126,27 @@ public class ApplicationDbContext : DbContext
         entity.HasIndex(a => a.UserEmail);
 
         // Immutable append-only trail — no FK so deleting users never mutates history.
+    }
+
+    private static void ConfigureNotification(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<Notification>();
+
+        entity.ToTable("notifications");
+        entity.HasKey(n => n.Id);
+
+        entity.Property(n => n.Title).IsRequired().HasMaxLength(160);
+        entity.Property(n => n.Message).IsRequired().HasMaxLength(1000);
+        entity.Property(n => n.Type).IsRequired().HasMaxLength(32);
+        entity.Property(n => n.Link).HasMaxLength(256);
+        entity.Property(n => n.CreatedAt)
+            .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
+
+        entity.HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAt });
+
+        entity.HasOne(n => n.User)
+            .WithMany()
+            .HasForeignKey(n => n.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

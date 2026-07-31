@@ -31,11 +31,16 @@ public sealed class AppointmentService : IAppointmentService
 
     private readonly ApplicationDbContext _db;
     private readonly ILogger<AppointmentService> _logger;
+    private readonly INotificationService _notifications;
 
-    public AppointmentService(ApplicationDbContext db, ILogger<AppointmentService> logger)
+    public AppointmentService(
+        ApplicationDbContext db,
+        ILogger<AppointmentService> logger,
+        INotificationService notifications)
     {
         _db = db;
         _logger = logger;
+        _notifications = notifications;
     }
 
     public async Task<AppointmentDto> CreateAsync(
@@ -98,6 +103,14 @@ public sealed class AppointmentService : IAppointmentService
 
         _db.Appointments.Add(appointment);
         await _db.SaveChangesAsync(cancellationToken);
+
+        await _notifications.CreateAsync(
+            request.PractitionerId,
+            "Appointment scheduled",
+            $"A {request.Status} appointment was booked for {startsAt:u}.",
+            "Appointment",
+            "/dashboard/appointments",
+            cancellationToken);
 
         _logger.LogInformation(
             "Created appointment {AppointmentId} for patient {PatientId} / practitioner {PractitionerId}",
@@ -224,6 +237,14 @@ public sealed class AppointmentService : IAppointmentService
         appointment.Status = AppointmentStatus.Cancelled;
         appointment.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(cancellationToken);
+
+        await _notifications.CreateAsync(
+            appointment.PractitionerId,
+            "Appointment cancelled",
+            $"Appointment {appointment.Id} was cancelled.",
+            "Appointment",
+            "/dashboard/appointments",
+            cancellationToken);
 
         return await GetMappedByIdAsync(appointment.Id, cancellationToken);
     }

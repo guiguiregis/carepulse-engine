@@ -23,5 +23,5 @@ Open http://localhost:3000/dashboard/appointments
 ## Env
 
 ```
-NEXT_PUBLIC_API_URL=http://localhost:5000/api
+NEXT_PUBLIC_API_URL=http://localhost:5050/api
 ```

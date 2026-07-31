@@ -108,15 +108,15 @@ export default function AuditLogsPage() {
   const totalCount = data?.totalCount ?? 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-teal-900 ring-1 ring-inset ring-teal-200">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            HIPAA / PIPEDA Compliant Audit Log
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 space-y-3">
+          <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-teal-50 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-teal-900 ring-1 ring-inset ring-teal-200 sm:text-xs">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">HIPAA / PIPEDA Compliant Audit Log</span>
           </div>
           <div>
-            <h1 className="font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--ink)]">
+            <h1 className="font-[family-name:var(--font-display)] text-2xl tracking-tight text-[var(--ink)] sm:text-3xl">
               Audit Trail
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-[var(--ink-muted)]">
@@ -129,21 +129,21 @@ export default function AuditLogsPage() {
         <button
           type="button"
           onClick={() => void refetch()}
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--ink)] transition hover:bg-slate-50"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--ink)] transition hover:bg-slate-50 sm:w-auto"
         >
           <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
           Refresh
         </button>
       </div>
 
-      <label className="relative block max-w-xl">
+      <label className="relative block w-full max-w-xl">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
         <input
           type="search"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Filter by user email or entity name…"
-          className="w-full rounded-xl border border-[var(--line)] bg-white py-2.5 pl-9 pr-3 text-sm text-[var(--ink)] outline-none ring-[var(--accent)] placeholder:text-slate-400 focus:ring-2"
+          className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white py-2.5 pl-9 pr-3 text-sm text-[var(--ink)] outline-none ring-[var(--accent)] placeholder:text-slate-400 focus:ring-2"
         />
       </label>
 
@@ -153,13 +153,10 @@ export default function AuditLogsPage() {
           <div className="min-w-0 flex-1">
             <p className="font-semibold">Unable to load audit logs</p>
             <p className="mt-1 text-rose-800/90">{getApiErrorMessage(error)}</p>
-            <p className="mt-2 text-xs text-rose-800/70">
-              Admin or Practitioner access is required for the compliance trail.
-            </p>
             <button
               type="button"
               onClick={() => void refetch()}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-rose-900 px-3 py-1.5 text-xs font-semibold text-white"
+              className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-rose-900 px-3 py-1.5 text-xs font-semibold text-white"
             >
               Try again
             </button>
@@ -170,100 +167,178 @@ export default function AuditLogsPage() {
       {isLoading ? (
         <TableSkeleton />
       ) : !isError ? (
-        <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-[var(--table-head)] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                <tr>
-                  <th className="px-4 py-3">Timestamp</th>
-                  <th className="px-4 py-3">User Email</th>
-                  <th className="px-4 py-3">Action</th>
-                  <th className="px-4 py-3">Entity</th>
-                  <th className="px-4 py-3">Entity ID</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--line)]">
-                {filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-16 text-center">
-                      <div className="mx-auto flex max-w-sm flex-col items-center gap-3 text-[var(--ink-muted)]">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-[var(--accent)] ring-1 ring-teal-100">
-                          <ClipboardList className="h-5 w-5" />
-                        </div>
-                        <p>
-                          {debouncedSearch
-                            ? `No audit events match “${searchInput.trim()}”.`
-                            : "No audit events recorded yet. Mutations to users, patients, and appointments appear here automatically."}
-                        </p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((log) => (
-                    <tr key={log.id} className="transition hover:bg-slate-50/80">
-                      <td className="whitespace-nowrap px-4 py-3.5 font-medium text-[var(--ink)]">
+        <>
+          <div className="space-y-3 md:hidden">
+            {filtered.length === 0 ? (
+              <div className="rounded-2xl border border-[var(--line)] bg-white px-4 py-12 text-center text-[var(--ink-muted)]">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-[var(--accent)] ring-1 ring-teal-100">
+                  <ClipboardList className="h-5 w-5" />
+                </div>
+                <p>
+                  {debouncedSearch
+                    ? `No audit events match “${searchInput.trim()}”.`
+                    : "No audit events recorded yet."}
+                </p>
+              </div>
+            ) : (
+              filtered.map((log) => (
+                <article
+                  key={log.id}
+                  className="rounded-2xl border border-[var(--line)] bg-white p-4"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-[var(--ink)]">
                         <LocalTimestamp iso={log.timestamp} />
-                      </td>
-                      <td className="px-4 py-3.5 text-[var(--ink-muted)]">
-                        {log.userEmail || (
-                          <span className="italic text-slate-400">system</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <ActionBadge action={log.action} />
-                      </td>
-                      <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
+                      </p>
+                      <p className="mt-1 truncate text-sm text-[var(--ink-muted)]">
+                        {log.userEmail || "system"}
+                      </p>
+                    </div>
+                    <ActionBadge action={log.action} />
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <dt className="text-[11px] uppercase tracking-wide text-[var(--ink-muted)]">
+                        Entity
+                      </dt>
+                      <dd className="font-medium text-[var(--ink)]">
                         {log.entityName}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[11px] uppercase tracking-wide text-[var(--ink-muted)]">
+                        Entity ID
+                      </dt>
+                      <dd>
                         <code
                           title={log.entityId}
                           className="rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-[var(--ink-muted)] ring-1 ring-inset ring-slate-200"
                         >
                           {shortenId(log.entityId)}
                         </code>
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              ))
+            )}
+          </div>
+
+          <div className="hidden overflow-hidden rounded-2xl border border-[var(--line)] bg-white md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-[var(--table-head)] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Timestamp</th>
+                    <th className="px-4 py-3">User Email</th>
+                    <th className="px-4 py-3">Action</th>
+                    <th className="px-4 py-3">Entity</th>
+                    <th className="px-4 py-3">Entity ID</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)]">
+                  {filtered.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-16 text-center text-[var(--ink-muted)]">
+                        {debouncedSearch
+                          ? `No audit events match “${searchInput.trim()}”.`
+                          : "No audit events recorded yet."}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    filtered.map((log) => (
+                      <tr key={log.id} className="transition hover:bg-slate-50/80">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-medium text-[var(--ink)]">
+                          <LocalTimestamp iso={log.timestamp} />
+                        </td>
+                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                          {log.userEmail || (
+                            <span className="italic text-slate-400">system</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <ActionBadge action={log.action} />
+                        </td>
+                        <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
+                          {log.entityName}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <code
+                            title={log.entityId}
+                            className="rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-[var(--ink-muted)] ring-1 ring-inset ring-slate-200"
+                          >
+                            {shortenId(log.entityId)}
+                          </code>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-col gap-3 border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                Showing {filtered.length}
+                {debouncedSearch ? " matching" : ""} of {items.length} on this page
+                {totalCount > 0 ? ` · ${totalCount} total events` : ""}
+              </p>
+
+              {totalPages > 1 ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1 || isFetching}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 font-medium text-[var(--ink)] hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </button>
+                  <span className="tabular-nums">
+                    Page {page} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={page >= totalPages || isFetching}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 font-medium text-[var(--ink)] hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
 
-          <div className="flex flex-col gap-3 border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
-            <p>
-              Showing {filtered.length}
-              {debouncedSearch ? " matching" : ""} of {items.length} on this page
-              {totalCount > 0 ? ` · ${totalCount} total events` : ""}
-            </p>
-
-            {totalPages > 1 ? (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={page <= 1 || isFetching}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-2.5 font-medium text-[var(--ink)] hover:bg-slate-50 disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Prev
-                </button>
-                <span className="tabular-nums">
-                  Page {page} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={page >= totalPages || isFetching}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-2.5 font-medium text-[var(--ink)] hover:bg-slate-50 disabled:opacity-40"
-                >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
+          {totalPages > 1 ? (
+            <div className="flex items-center justify-between gap-2 md:hidden">
+              <button
+                type="button"
+                disabled={page <= 1 || isFetching}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-medium disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Prev
+              </button>
+              <span className="shrink-0 text-xs tabular-nums text-[var(--ink-muted)]">
+                {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= totalPages || isFetching}
+                onClick={() => setPage((p) => p + 1)}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-medium disabled:opacity-40"
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

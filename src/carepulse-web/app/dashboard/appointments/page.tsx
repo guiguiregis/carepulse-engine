@@ -223,10 +223,10 @@ export default function AppointmentsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--ink)]">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="font-[family-name:var(--font-display)] text-2xl tracking-tight text-[var(--ink)] sm:text-3xl">
             Appointments
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--ink-muted)]">
@@ -235,11 +235,11 @@ export default function AppointmentsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <button
             type="button"
             onClick={() => void refetch()}
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--ink)] transition hover:bg-slate-50"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--ink)] transition hover:bg-slate-50 sm:flex-none"
           >
             <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
             Refresh
@@ -247,7 +247,7 @@ export default function AppointmentsPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 sm:flex-none"
           >
             <Plus className="h-4 w-4" />
             New Appointment
@@ -256,7 +256,7 @@ export default function AppointmentsPage() {
       </div>
 
       {!isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {[
             {
               label: "Scheduled",
@@ -283,13 +283,13 @@ export default function AppointmentsPage() {
             >
               <div
                 className={cn(
-                  "flex h-10 w-10 items-center justify-center rounded-xl ring-1 ring-inset",
+                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset",
                   tone,
                 )}
               >
                 <Icon className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
                   {label}
                 </p>
@@ -317,7 +317,7 @@ export default function AppointmentsPage() {
             <button
               type="button"
               onClick={() => void refetch()}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-rose-900 px-3 py-1.5 text-xs font-semibold text-white"
+              className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-rose-900 px-3 py-1.5 text-xs font-semibold text-white"
             >
               Try again
             </button>
@@ -328,96 +328,148 @@ export default function AppointmentsPage() {
       {isLoading ? (
         <TableSkeleton />
       ) : !isError ? (
-        <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-[var(--table-head)] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                <tr>
-                  <th className="px-4 py-3">Patient Full Name</th>
-                  <th className="px-4 py-3">Date &amp; Time</th>
-                  <th className="px-4 py-3">Reason</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--line)]">
-                {appointments.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-4 py-16 text-center text-[var(--ink-muted)]"
-                    >
-                      No appointments yet. Click{" "}
-                      <span className="font-semibold text-[var(--ink)]">
-                        New Appointment
-                      </span>{" "}
-                      to schedule one with a patient from your directory.
-                    </td>
-                  </tr>
-                ) : (
-                  appointments.map((row) => {
-                    const name = patientFullName(row);
-                    const isCancelled = row.status === "Cancelled";
-
-                    return (
-                      <tr key={row.id} className="transition hover:bg-slate-50/80">
-                        <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
+        <>
+          <div className="space-y-3 md:hidden">
+            {appointments.length === 0 ? (
+              <div className="rounded-2xl border border-[var(--line)] bg-white px-4 py-12 text-center text-sm text-[var(--ink-muted)]">
+                No appointments yet. Tap New Appointment to schedule one.
+              </div>
+            ) : (
+              appointments.map((row) => {
+                const name = patientFullName(row);
+                const isCancelled = row.status === "Cancelled";
+                return (
+                  <article
+                    key={row.id}
+                    className="rounded-2xl border border-[var(--line)] bg-white p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="truncate font-semibold text-[var(--ink)]">
                           {name}
-                          {row.patientEmail ? (
-                            <span className="mt-0.5 block text-xs font-normal text-[var(--ink-muted)]">
-                              {row.patientEmail}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-[var(--ink)]">
+                        </h2>
+                        <p className="mt-1 text-sm text-[var(--ink-muted)]">
                           {formatAppointmentDate(
                             row.appointmentDate || row.scheduledAt,
                           )}
-                        </td>
-                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">
-                          {row.reason?.trim() || "—"}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <StatusBadge status={row.status} />
-                        </td>
-                        <td className="px-4 py-3.5 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isCancelled || updateMutation.isPending}
-                              onClick={() => openReschedule(row)}
-                              className="rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-slate-50 disabled:opacity-40"
-                            >
-                              Reschedule
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isCancelled || cancelMutation.isPending}
-                              onClick={() => void onCancel(row.id)}
-                              className="rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                        </p>
+                      </div>
+                      <StatusBadge status={row.status} />
+                    </div>
+                    <p className="mt-3 text-sm text-[var(--ink)]">
+                      <span className="text-[var(--ink-muted)]">Reason: </span>
+                      {row.reason?.trim() || "—"}
+                    </p>
+                    <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                      <button
+                        type="button"
+                        disabled={isCancelled || updateMutation.isPending}
+                        onClick={() => openReschedule(row)}
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-[var(--line)] text-sm font-semibold text-[var(--ink)] disabled:opacity-40"
+                      >
+                        Reschedule
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isCancelled || cancelMutation.isPending}
+                        onClick={() => void onCancel(row.id)}
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-rose-200 text-sm font-semibold text-rose-700 disabled:opacity-40"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
           </div>
 
-          <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
-            Showing {metrics.total} appointment{metrics.total === 1 ? "" : "s"}{" "}
-            linked to Patient records
+          <div className="hidden overflow-hidden rounded-2xl border border-[var(--line)] bg-white md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-[var(--table-head)] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Patient Full Name</th>
+                    <th className="px-4 py-3">Date &amp; Time</th>
+                    <th className="px-4 py-3">Reason</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)]">
+                  {appointments.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="px-4 py-16 text-center text-[var(--ink-muted)]"
+                      >
+                        No appointments yet. Click New Appointment to schedule one.
+                      </td>
+                    </tr>
+                  ) : (
+                    appointments.map((row) => {
+                      const name = patientFullName(row);
+                      const isCancelled = row.status === "Cancelled";
+
+                      return (
+                        <tr key={row.id} className="transition hover:bg-slate-50/80">
+                          <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
+                            {name}
+                            {row.patientEmail ? (
+                              <span className="mt-0.5 block text-xs font-normal text-[var(--ink-muted)]">
+                                {row.patientEmail}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-[var(--ink)]">
+                            {formatAppointmentDate(
+                              row.appointmentDate || row.scheduledAt,
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                            {row.reason?.trim() || "—"}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <StatusBadge status={row.status} />
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isCancelled || updateMutation.isPending}
+                                onClick={() => openReschedule(row)}
+                                className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--line)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-slate-50 disabled:opacity-40"
+                              >
+                                Reschedule
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isCancelled || cancelMutation.isPending}
+                                onClick={() => void onCancel(row.id)}
+                                className="inline-flex min-h-[44px] items-center rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
+              Showing {metrics.total} appointment{metrics.total === 1 ? "" : "s"}{" "}
+              linked to Patient records
+            </div>
           </div>
-        </div>
+        </>
       ) : null}
 
-      {/* New Appointment modal */}
       {isCreateOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
           <button
             type="button"
             aria-label="Close dialog backdrop"
@@ -429,10 +481,10 @@ export default function AppointmentsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="create-appointment-title"
-            className="relative z-10 w-full max-w-lg rounded-2xl border border-[var(--line)] bg-white shadow-xl"
+            className="relative z-10 mx-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--line)] bg-white shadow-xl"
           >
-            <div className="flex items-start justify-between border-b border-[var(--line)] px-5 py-4">
-              <div>
+            <div className="sticky top-0 flex items-start justify-between border-b border-[var(--line)] bg-white px-4 py-4 sm:px-5">
+              <div className="min-w-0 pr-2">
                 <h2
                   id="create-appointment-title"
                   className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]"
@@ -446,13 +498,13 @@ export default function AppointmentsPage() {
               <button
                 type="button"
                 onClick={closeCreate}
-                className="rounded-lg p-1.5 text-[var(--ink-muted)] hover:bg-slate-100"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={onCreateSubmit} className="space-y-4 px-5 py-4">
+            <form onSubmit={onCreateSubmit} className="space-y-4 px-4 py-4 sm:px-5">
               <label className="block space-y-1.5 text-sm">
                 <span className="font-medium text-[var(--ink)]">Patient</span>
                 <select
@@ -464,7 +516,7 @@ export default function AppointmentsPage() {
                       patientId: e.target.value,
                     }))
                   }
-                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
                 >
                   <option value="">Select patient…</option>
                   {patients.map((patient) => (
@@ -487,7 +539,7 @@ export default function AppointmentsPage() {
                       appointmentDate: e.target.value,
                     }))
                   }
-                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
                 />
               </label>
 
@@ -500,7 +552,7 @@ export default function AppointmentsPage() {
                     setCreateForm((prev) => ({ ...prev, reason: e.target.value }))
                   }
                   placeholder="e.g. Follow-up consult"
-                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
                 />
               </label>
 
@@ -514,7 +566,7 @@ export default function AppointmentsPage() {
                       status: e.target.value as AppointmentStatus,
                     }))
                   }
-                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
                 >
                   <option value="Pending">Pending</option>
                   <option value="Scheduled">Scheduled</option>
@@ -540,18 +592,18 @@ export default function AppointmentsPage() {
                 </p>
               ) : null}
 
-              <div className="flex items-center justify-end gap-2 border-t border-[var(--line)] pt-4">
+              <div className="flex flex-col-reverse gap-2 border-t border-[var(--line)] pt-4 sm:flex-row sm:items-center sm:justify-end">
                 <button
                   type="button"
                   onClick={closeCreate}
-                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
                   disabled={createMutation.isPending || patients.length === 0}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
                 >
                   {createMutation.isPending ? (
                     <>
@@ -571,9 +623,8 @@ export default function AppointmentsPage() {
         </div>
       ) : null}
 
-      {/* Reschedule modal */}
       {rescheduleTarget ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
           <button
             type="button"
             aria-label="Close dialog backdrop"
@@ -586,7 +637,7 @@ export default function AppointmentsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="reschedule-title"
-            className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl"
+            className="relative z-10 mx-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl"
           >
             <h2
               id="reschedule-title"
@@ -609,7 +660,7 @@ export default function AppointmentsPage() {
                   type="datetime-local"
                   value={rescheduleDate}
                   onChange={(e) => setRescheduleDate(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
                 />
               </label>
 
@@ -619,19 +670,19 @@ export default function AppointmentsPage() {
                 </p>
               ) : null}
 
-              <div className="flex items-center justify-end gap-2">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
                 <button
                   type="button"
                   disabled={updateMutation.isPending}
                   onClick={() => setRescheduleTarget(null)}
-                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
                   disabled={updateMutation.isPending}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
                 >
                   {updateMutation.isPending ? (
                     <>
