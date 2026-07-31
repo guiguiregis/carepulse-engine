@@ -43,8 +43,14 @@ public class Appointment
 
     public DateTime? UpdatedAt { get; set; }
 
-    // Navigation properties
-    public User? Patient { get; set; }
+    /// <summary>
+    /// Clinical patient record (not a platform login user).
+    /// </summary>
+    public Patient? Patient { get; set; }
+
+    /// <summary>
+    /// Practitioner platform user account.
+    /// </summary>
     public User? Practitioner { get; set; }
 
     /// <summary>

@@ -6,10 +6,15 @@ import axios, {
 import { clearSession, readTokenFromStorage } from "@/lib/auth-storage";
 import type {
   Appointment,
+  AuditLog,
   AuthResponse,
   CreateAppointmentRequest,
+  CreatePatientDto,
   LoginCredentials,
+  PagedResult,
+  Patient,
   RegisterData,
+  UpdatePatientDto,
   UserSummary,
 } from "@/lib/types";
 
@@ -59,6 +64,48 @@ export async function createAppointment(
 
 export async function getUsers(): Promise<UserSummary[]> {
   const { data } = await api.get<UserSummary[]>("/users");
+  return data;
+}
+
+export async function getPatients(search?: string): Promise<Patient[]> {
+  const { data } = await api.get<Patient[]>("/patients", {
+    params: search?.trim() ? { search: search.trim() } : undefined,
+  });
+  return data;
+}
+
+export async function getPatientById(id: string): Promise<Patient> {
+  const { data } = await api.get<Patient>(`/patients/${id}`);
+  return data;
+}
+
+export async function createPatient(payload: CreatePatientDto): Promise<Patient> {
+  const { data } = await api.post<Patient>("/patients", payload);
+  return data;
+}
+
+export async function updatePatient(
+  id: string,
+  payload: UpdatePatientDto,
+): Promise<Patient> {
+  const { data } = await api.put<Patient>(`/patients/${id}`, payload);
+  return data;
+}
+
+export async function deletePatient(id: string): Promise<void> {
+  await api.delete(`/patients/${id}`);
+}
+
+export async function getAuditLogs(params?: {
+  page?: number;
+  pageSize?: number;
+}): Promise<PagedResult<AuditLog>> {
+  const { data } = await api.get<PagedResult<AuditLog>>("/auditlogs", {
+    params: {
+      page: params?.page ?? 1,
+      pageSize: params?.pageSize ?? 100,
+    },
+  });
   return data;
 }
 

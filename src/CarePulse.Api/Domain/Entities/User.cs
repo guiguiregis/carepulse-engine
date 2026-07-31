@@ -41,7 +41,5 @@ public class User
     /// </summary>
     public bool IsActive { get; set; } = true;
 
-    public ICollection<Appointment> PatientAppointments { get; set; } = new List<Appointment>();
     public ICollection<Appointment> PractitionerAppointments { get; set; } = new List<Appointment>();
-    public ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();
 }

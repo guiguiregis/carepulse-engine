@@ -1,12 +1,424 @@
-export default function PatientsPage() {
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
+import { PatientFormModal, type PatientFormValues } from "@/components/patients/PatientFormModal";
+import {
+  useCreatePatient,
+  useDeletePatient,
+  usePatients,
+  useUpdatePatient,
+} from "@/hooks/usePatients";
+import { getApiErrorMessage } from "@/lib/api";
+import type { Patient } from "@/lib/types";
+import { cn, formatDateOfBirth } from "@/lib/utils";
+
+type ToastTone = "success" | "error";
+
+interface ToastState {
+  tone: ToastTone;
+  message: string;
+}
+
+function TableSkeleton() {
   return (
-    <section className="space-y-2">
-      <h1 className="font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--ink)]">
-        Patients
-      </h1>
-      <p className="text-sm text-[var(--ink-muted)]">
-        Patient directory module placeholder.
-      </p>
-    </section>
+    <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+      <div className="space-y-3 p-4">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div
+            key={i}
+            className="h-10 animate-pulse rounded-lg bg-slate-100"
+            style={{ animationDelay: `${i * 60}ms` }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Toast({
+  toast,
+  onDismiss,
+}: {
+  toast: ToastState;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      className={cn(
+        "fixed bottom-6 right-6 z-[60] flex max-w-sm items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-lg",
+        toast.tone === "success"
+          ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+          : "border-rose-200 bg-rose-50 text-rose-950",
+      )}
+    >
+      <p className="min-w-0 flex-1 font-medium">{toast.message}</p>
+      <button
+        type="button"
+        aria-label="Dismiss notification"
+        onClick={onDismiss}
+        className="rounded-lg p-1 opacity-70 hover:bg-white/60 hover:opacity-100"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
+
+export default function PatientsPage() {
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<"create" | "edit">("create");
+  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const {
+    data: patients = [],
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = usePatients(debouncedSearch);
+
+  const createMutation = useCreatePatient();
+  const updateMutation = useUpdatePatient();
+  const deleteMutation = useDeletePatient();
+
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+
+  const showToast = (tone: ToastTone, message: string) => {
+    setToast({ tone, message });
+  };
+
+  const openCreate = () => {
+    setModalMode("create");
+    setSelectedPatient(null);
+    setFormError(null);
+    setModalOpen(true);
+  };
+
+  const openEdit = (patient: Patient) => {
+    setModalMode("edit");
+    setSelectedPatient(patient);
+    setFormError(null);
+    setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    if (isSaving) return;
+    setModalOpen(false);
+    setFormError(null);
+    setSelectedPatient(null);
+  };
+
+  const handleSubmit = async (values: PatientFormValues) => {
+    setFormError(null);
+    try {
+      if (modalMode === "edit" && selectedPatient) {
+        await updateMutation.mutateAsync({
+          id: selectedPatient.id,
+          payload: values,
+        });
+        showToast("success", "Patient updated successfully.");
+      } else {
+        await createMutation.mutateAsync(values);
+        showToast("success", "Patient created successfully.");
+      }
+      setModalOpen(false);
+      setSelectedPatient(null);
+    } catch (err) {
+      setFormError(getApiErrorMessage(err));
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteMutation.mutateAsync(deleteTarget.id);
+      showToast(
+        "success",
+        `${deleteTarget.firstName} ${deleteTarget.lastName} was deleted.`,
+      );
+      setDeleteTarget(null);
+    } catch (err) {
+      showToast("error", getApiErrorMessage(err));
+      setDeleteTarget(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--ink)]">
+            Patients
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--ink-muted)]">
+            Clinical directory for CarePulse. Search, create, and maintain patient
+            records used by the appointments module.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-medium text-[var(--ink)] transition hover:bg-slate-50"
+          >
+            <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"
+          >
+            <Plus className="h-4 w-4" />
+            Add Patient
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <label className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search by name, email, or phone…"
+            className="w-full rounded-xl border border-[var(--line)] bg-white py-2.5 pl-9 pr-3 text-sm text-[var(--ink)] outline-none ring-[var(--accent)] placeholder:text-slate-400 focus:ring-2"
+          />
+        </label>
+        {debouncedSearch ? (
+          <p className="text-xs text-[var(--ink-muted)] sm:shrink-0">
+            Filtering by “{debouncedSearch}”
+          </p>
+        ) : null}
+      </div>
+
+      {isError ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-900">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">Unable to load patients</p>
+            <p className="mt-1 text-rose-800/90">{getApiErrorMessage(error)}</p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-rose-900 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {isLoading ? (
+        <TableSkeleton />
+      ) : !isError ? (
+        <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-[var(--table-head)] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                <tr>
+                  <th className="px-4 py-3">Full Name</th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">Phone</th>
+                  <th className="px-4 py-3">Date of Birth</th>
+                  <th className="px-4 py-3">Blood Type</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {patients.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-16 text-center">
+                      <div className="mx-auto flex max-w-sm flex-col items-center gap-3 text-[var(--ink-muted)]">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-[var(--accent)] ring-1 ring-teal-100">
+                          <Users className="h-5 w-5" />
+                        </div>
+                        <p>
+                          {debouncedSearch
+                            ? `No patients match “${debouncedSearch}”.`
+                            : "No patients yet. Click Add Patient to create one."}
+                        </p>
+                        {!debouncedSearch ? (
+                          <button
+                            type="button"
+                            onClick={openCreate}
+                            className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Add Patient
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  patients.map((patient) => (
+                    <tr
+                      key={patient.id}
+                      className="transition hover:bg-slate-50/80"
+                    >
+                      <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
+                        {patient.firstName} {patient.lastName}
+                      </td>
+                      <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                        {patient.email}
+                      </td>
+                      <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                        {patient.phoneNumber || "—"}
+                      </td>
+                      <td className="px-4 py-3.5 text-[var(--ink)]">
+                        {formatDateOfBirth(patient.dateOfBirth)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {patient.bloodType ? (
+                          <span className="inline-flex items-center rounded-md bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-900 ring-1 ring-inset ring-teal-200">
+                            {patient.bloodType}
+                          </span>
+                        ) : (
+                          <span className="text-[var(--ink-muted)]">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`Edit ${patient.firstName} ${patient.lastName}`}
+                            onClick={() => openEdit(patient)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-slate-100 hover:text-[var(--ink)]"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${patient.firstName} ${patient.lastName}`}
+                            onClick={() => setDeleteTarget(patient)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-rose-50 hover:text-rose-700"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
+            Showing {patients.length} patient{patients.length === 1 ? "" : "s"}
+            {debouncedSearch ? " matching search" : ""} from the CarePulse API
+          </div>
+        </div>
+      ) : null}
+
+      <PatientFormModal
+        open={modalOpen}
+        mode={modalMode}
+        patient={selectedPatient}
+        isSubmitting={isSaving}
+        error={formError}
+        onClose={closeModal}
+        onSubmit={handleSubmit}
+      />
+
+      {deleteTarget ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close dialog backdrop"
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+            onClick={() => {
+              if (!deleteMutation.isPending) setDeleteTarget(null);
+            }}
+          />
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-patient-title"
+            className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--line)] bg-white p-5 shadow-xl"
+          >
+            <h2
+              id="delete-patient-title"
+              className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]"
+            >
+              Delete patient?
+            </h2>
+            <p className="mt-2 text-sm text-[var(--ink-muted)]">
+              This will permanently remove{" "}
+              <span className="font-semibold text-[var(--ink)]">
+                {deleteTarget.firstName} {deleteTarget.lastName}
+              </span>
+              . Patients with existing appointments cannot be deleted.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleteMutation.isPending}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)] hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteMutation.isPending}
+                onClick={() => void confirmDelete()}
+                className="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+              >
+                {deleteMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Deleting…
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-4 w-4" />
+                    Delete
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {toast ? (
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      ) : null}
+    </div>
   );
 }

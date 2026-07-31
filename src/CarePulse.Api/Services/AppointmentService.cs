@@ -43,19 +43,9 @@ public sealed class AppointmentService : IAppointmentService
             throw new ArgumentException("Appointments cannot be scheduled in the past.");
         }
 
-        if (request.PatientId == request.PractitionerId)
-        {
-            throw new ArgumentException("Patient and practitioner must be different users.");
-        }
-
-        var patient = await _db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == request.PatientId && u.IsActive, cancellationToken)
-            ?? throw new KeyNotFoundException("Patient not found or inactive.");
-
-        if (patient.Role != UserRole.Patient && patient.Role != UserRole.Admin)
-        {
-            throw new ArgumentException("PatientId must reference a user with the Patient role.");
-        }
+        _ = await _db.Patients.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == request.PatientId, cancellationToken)
+            ?? throw new KeyNotFoundException("Patient not found.");
 
         var practitioner = await _db.Users.AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == request.PractitionerId && u.IsActive, cancellationToken)
@@ -191,8 +181,8 @@ public sealed class AppointmentService : IAppointmentService
         Appointment appointment,
         CancellationToken cancellationToken)
     {
-        var patient = await _db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == appointment.PatientId, cancellationToken);
+        var patient = await _db.Patients.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == appointment.PatientId, cancellationToken);
         var practitioner = await _db.Users.AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == appointment.PractitionerId, cancellationToken);
 

@@ -1,11 +1,14 @@
+using System.Net;
+using System.Security.Claims;
 using CarePulse.Api.Data;
-using CarePulse.Api.Data.Interceptors;
-using CarePulse.Api.Models.Dtos;
 using CarePulse.Api.Domain.Entities;
-using CarePulse.Api.Models.Entities;
 using CarePulse.Api.Domain.Enums;
+using CarePulse.Api.Infrastructure.Interceptors;
+using CarePulse.Api.Models.Dtos;
+using CarePulse.Api.Models.Entities;
 using CarePulse.Api.Models.Enums;
 using CarePulse.Api.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -19,13 +22,20 @@ public class AppointmentServiceTests
 {
     private static (ApplicationDbContext Db, AppointmentService Service) CreateSut()
     {
-        var currentUser = new Mock<ICurrentUserService>();
-        currentUser.SetupGet(c => c.UserId).Returns(Guid.NewGuid());
-        currentUser.SetupGet(c => c.IpAddress).Returns("127.0.0.1");
+        var httpContext = new DefaultHttpContext();
+        httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
+            new Claim(ClaimTypes.Email, "tester@carepulse.local")
+        ], "Test"));
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+
+        var accessor = new Mock<IHttpContextAccessor>();
+        accessor.SetupGet(a => a.HttpContext).Returns(httpContext);
 
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .AddInterceptors(new AuditSaveChangesInterceptor(currentUser.Object))
+            .AddInterceptors(new AuditSaveChangesInterceptor(accessor.Object))
             .Options;
 
         var db = new ApplicationDbContext(options);
@@ -33,14 +43,12 @@ public class AppointmentServiceTests
         return (db, service);
     }
 
-    private static async Task<(User Patient, User Practitioner)> SeedUsersAsync(ApplicationDbContext db)
+    private static async Task<(Patient Patient, User Practitioner)> SeedAsync(ApplicationDbContext db)
     {
-        var patient = new User
+        var patient = new Patient
         {
             Id = Guid.NewGuid(),
             Email = "patient@test.local",
-            PasswordHash = "hash",
-            Role = UserRole.Patient,
             FirstName = "Pat",
             LastName = "IENT",
             CreatedAt = DateTime.UtcNow
@@ -57,7 +65,8 @@ public class AppointmentServiceTests
             CreatedAt = DateTime.UtcNow
         };
 
-        db.Users.AddRange(patient, practitioner);
+        db.Patients.Add(patient);
+        db.Users.Add(practitioner);
         await db.SaveChangesAsync();
         return (patient, practitioner);
     }
@@ -66,7 +75,7 @@ public class AppointmentServiceTests
     public async Task CreateAsync_WhenNoOverlap_CreatesAppointment()
     {
         var (db, service) = CreateSut();
-        var (patient, practitioner) = await SeedUsersAsync(db);
+        var (patient, practitioner) = await SeedAsync(db);
 
         var result = await service.CreateAsync(new CreateAppointmentRequest
         {
@@ -79,15 +88,16 @@ public class AppointmentServiceTests
 
         Assert.NotEqual(Guid.Empty, result.Id);
         Assert.Equal(AppointmentStatus.Scheduled.ToString(), result.Status);
+        Assert.Equal("Pat IENT", result.PatientName);
         Assert.Equal(1, await db.Appointments.CountAsync());
-        Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityName == nameof(Appointment) && a.Action == "Created"));
+        Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityName == nameof(Appointment) && a.Action == "CREATE"));
     }
 
     [Fact]
     public async Task CreateAsync_WhenOverlapExists_ThrowsConflict()
     {
         var (db, service) = CreateSut();
-        var (patient, practitioner) = await SeedUsersAsync(db);
+        var (patient, practitioner) = await SeedAsync(db);
 
         var start = DateTime.UtcNow.AddDays(2).Date.AddHours(10);
 
@@ -116,7 +126,7 @@ public class AppointmentServiceTests
     public async Task CreateAsync_WhenAdjacentNonOverlapping_Succeeds()
     {
         var (db, service) = CreateSut();
-        var (patient, practitioner) = await SeedUsersAsync(db);
+        var (patient, practitioner) = await SeedAsync(db);
 
         var start = DateTime.UtcNow.AddDays(3).Date.AddHours(9);
 

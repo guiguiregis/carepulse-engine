@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using CarePulse.Api.Configuration;
 using CarePulse.Api.Data;
-using CarePulse.Api.Data.Interceptors;
+using CarePulse.Api.Infrastructure.Interceptors;
 using CarePulse.Api.Middlewares;
 using CarePulse.Api.Services;
 using CarePulse.Api.Services.Interfaces;
@@ -66,6 +66,7 @@ builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
 // Application services
 // ---------------------------------------------------------------------------
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IPatientService, PatientService>();
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 
 // ---------------------------------------------------------------------------

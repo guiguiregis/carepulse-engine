@@ -15,6 +15,7 @@ public class ApplicationDbContext : DbContext
     }
 
     public DbSet<User> Users => Set<User>();
+    public DbSet<Patient> Patients => Set<Patient>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
@@ -23,6 +24,7 @@ public class ApplicationDbContext : DbContext
         base.OnModelCreating(modelBuilder);
 
         ConfigureUser(modelBuilder);
+        ConfigurePatient(modelBuilder);
         ConfigureAppointment(modelBuilder);
         ConfigureAuditLog(modelBuilder);
     }
@@ -49,6 +51,28 @@ public class ApplicationDbContext : DbContext
             .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
     }
 
+    private static void ConfigurePatient(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<Patient>();
+
+        entity.ToTable("patients");
+        entity.HasKey(p => p.Id);
+
+        entity.Property(p => p.FirstName).IsRequired().HasMaxLength(100);
+        entity.Property(p => p.LastName).IsRequired().HasMaxLength(100);
+        entity.Property(p => p.Email).IsRequired().HasMaxLength(256);
+        entity.HasIndex(p => p.Email).IsUnique();
+
+        entity.Property(p => p.PhoneNumber).HasMaxLength(32);
+        entity.Property(p => p.BloodType).HasMaxLength(8);
+        entity.Property(p => p.MedicalNotes).HasMaxLength(4000);
+
+        entity.Property(p => p.CreatedAt)
+            .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
+
+        entity.HasIndex(p => new { p.LastName, p.FirstName });
+    }
+
     private static void ConfigureAppointment(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<Appointment>();
@@ -64,7 +88,7 @@ public class ApplicationDbContext : DbContext
         entity.Property(a => a.DurationMinutes).HasDefaultValue(30);
 
         entity.HasOne(a => a.Patient)
-            .WithMany(u => u.PatientAppointments)
+            .WithMany(p => p.Appointments)
             .HasForeignKey(a => a.PatientId)
             .OnDelete(DeleteBehavior.Restrict);
 
@@ -84,18 +108,20 @@ public class ApplicationDbContext : DbContext
         entity.ToTable("audit_logs");
         entity.HasKey(a => a.Id);
 
-        entity.Property(a => a.Action).IsRequired().HasMaxLength(64);
+        entity.Property(a => a.UserId).HasMaxLength(64);
+        entity.Property(a => a.UserEmail).HasMaxLength(256);
+        entity.Property(a => a.Action).IsRequired().HasMaxLength(32);
         entity.Property(a => a.EntityName).IsRequired().HasMaxLength(128);
         entity.Property(a => a.EntityId).IsRequired().HasMaxLength(64);
-        entity.Property(a => a.IPAddress).HasMaxLength(64);
+        entity.Property(a => a.IpAddress).HasMaxLength(64);
+        entity.Property(a => a.Timestamp)
+            .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
 
         entity.HasIndex(a => a.Timestamp);
         entity.HasIndex(a => new { a.EntityName, a.EntityId });
         entity.HasIndex(a => a.UserId);
+        entity.HasIndex(a => a.UserEmail);
 
-        entity.HasOne(a => a.User)
-            .WithMany(u => u.AuditLogs)
-            .HasForeignKey(a => a.UserId)
-            .OnDelete(DeleteBehavior.SetNull);
+        // Immutable append-only trail — no FK so deleting users never mutates history.
     }
 }

@@ -37,3 +37,32 @@ export function formatAppointmentDate(iso: string) {
 
   return `${month} ${day}, ${year} · ${hours}:${minutes} ${period} UTC`;
 }
+
+/**
+ * Formats an ISO date-only string (YYYY-MM-DD) for display.
+ * Example: "May 15, 1990"
+ */
+export function formatDateOfBirth(value?: string | null) {
+  if (!value) return "—";
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return value;
+  return `${MONTHS[month - 1]} ${day}, ${year}`;
+}
+
+/**
+ * Formats an ISO timestamp in the viewer's local timezone.
+ * Example: "Jul 31, 2026, 1:54:12 AM"
+ */
+export function formatLocalTimestamp(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+
+  return date.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
