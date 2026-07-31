@@ -1,17 +1,21 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Bell,
   CalendarDays,
   ClipboardList,
   LayoutDashboard,
+  Loader2,
+  LogOut,
   Search,
   Settings,
   Users,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -27,16 +31,48 @@ function isActive(pathname: string, href: string, exact?: boolean) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+function roleBadgeLabel(role: string) {
+  if (role === "Practitioner") return "Senior Practitioner";
+  if (role === "Admin") return "Platform Admin";
+  return role;
+}
+
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, isAuthenticated, isLoading, logout } = useAuth();
+
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [isAuthenticated, isLoading, pathname, router]);
+
+  if (isLoading || !isAuthenticated || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--background)] text-[var(--ink-muted)]">
+        <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-4 py-3 text-sm">
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+          Verifying session…
+        </div>
+      </div>
+    );
+  }
+
+  const initials = user.fullName
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--ink)]">
-      {/* Fixed left sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-white/10 bg-[var(--sidebar)] text-[var(--sidebar-ink)]">
         <div className="flex items-center gap-3 px-5 py-6">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-lg shadow-teal-950/40">
@@ -92,12 +128,21 @@ export default function DashboardLayout({
           })}
         </nav>
 
-        <div className="border-t border-white/10 px-5 py-4 text-xs text-teal-100/45">
-          Secure clinical operations
+        <div className="border-t border-white/10 px-5 py-4">
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              router.replace("/login");
+            }}
+            className="inline-flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-teal-50/70 transition hover:bg-white/5 hover:text-white"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </button>
         </div>
       </aside>
 
-      {/* Content column offset for fixed sidebar */}
       <div className="pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-4 border-b border-[var(--line)] bg-[var(--surface)]/90 px-6 backdrop-blur-md">
           <label className="relative hidden min-w-0 flex-1 md:block">
@@ -121,14 +166,14 @@ export default function DashboardLayout({
 
             <div className="flex items-center gap-3 rounded-full bg-white py-1.5 pl-1.5 pr-3 ring-1 ring-[var(--line)]">
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent-ink)]">
-                NE
+                {initials || "CP"}
               </div>
               <div className="hidden min-w-0 sm:block">
                 <p className="truncate text-sm font-semibold text-[var(--ink)]">
-                  Dr. Noah Ellis
+                  {user.fullName}
                 </p>
                 <span className="mt-0.5 inline-flex items-center rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-teal-800 ring-1 ring-inset ring-teal-200">
-                  Senior Practitioner
+                  {roleBadgeLabel(user.role)}
                 </span>
               </div>
             </div>

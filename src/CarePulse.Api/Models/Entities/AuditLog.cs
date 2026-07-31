@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using CarePulse.Api.Domain.Entities;
 
 namespace CarePulse.Api.Models.Entities;
 

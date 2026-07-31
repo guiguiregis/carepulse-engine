@@ -39,10 +39,23 @@ export interface UserSummary {
 }
 
 export interface AuthResponse {
-  accessToken: string;
-  expiresAt: string;
-  userId: string;
+  token: string;
   email: string;
   role: string;
   fullName: string;
+}
+
+export interface LoginCredentials {
+  email: string;
+  password: string;
+}
+
+export type RegisterRole = "Practitioner" | "Admin" | "Patient";
+
+export interface RegisterData {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  role: RegisterRole;
 }

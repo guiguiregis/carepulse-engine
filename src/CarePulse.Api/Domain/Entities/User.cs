@@ -1,11 +1,11 @@
 using System.ComponentModel.DataAnnotations;
-using CarePulse.Api.Models.Enums;
+using CarePulse.Api.Domain.Enums;
+using CarePulse.Api.Models.Entities;
 
-namespace CarePulse.Api.Models.Entities;
+namespace CarePulse.Api.Domain.Entities;
 
 /// <summary>
-/// Platform user account. Supports Admin, Practitioner, and Patient roles
-/// for multi-tenant healthcare workflows.
+/// Platform user account for CarePulse Engine (Admin, Practitioner, Patient).
 /// </summary>
 public class User
 {
@@ -17,14 +17,11 @@ public class User
     public string Email { get; set; } = string.Empty;
 
     /// <summary>
-    /// ASP.NET Identity compatible password hash. Never store plaintext passwords.
+    /// BCrypt password hash. Never store plaintext passwords.
     /// </summary>
     [Required]
     [MaxLength(512)]
     public string PasswordHash { get; set; } = string.Empty;
-
-    [Required]
-    public UserRole Role { get; set; }
 
     [Required]
     [MaxLength(100)]
@@ -34,17 +31,16 @@ public class User
     [MaxLength(100)]
     public string LastName { get; set; } = string.Empty;
 
-    /// <summary>
-    /// UTC timestamp when the account was provisioned.
-    /// </summary>
+    [Required]
+    public UserRole Role { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     /// <summary>
-    /// Soft-delete / deactivation flag for HIPAA retention-friendly lifecycle management.
+    /// Soft-deactivation flag for retention-friendly lifecycle management.
     /// </summary>
     public bool IsActive { get; set; } = true;
 
-    // Navigation collections
     public ICollection<Appointment> PatientAppointments { get; set; } = new List<Appointment>();
     public ICollection<Appointment> PractitionerAppointments { get; set; } = new List<Appointment>();
     public ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();

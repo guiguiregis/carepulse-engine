@@ -1,6 +1,8 @@
 using CarePulse.Api.Data;
 using CarePulse.Api.Data.Interceptors;
+using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Models.Entities;
+using CarePulse.Api.Domain.Enums;
 using CarePulse.Api.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -17,12 +19,12 @@ public class AuditSaveChangesInterceptorTests
         currentUser.SetupGet(c => c.UserId).Returns(userId);
         currentUser.SetupGet(c => c.IpAddress).Returns("10.0.0.5");
 
-        var options = new DbContextOptionsBuilder<CarePulseDbContext>()
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .AddInterceptors(new AuditSaveChangesInterceptor(currentUser.Object))
             .Options;
 
-        await using var db = new CarePulseDbContext(options);
+        await using var db = new ApplicationDbContext(options);
 
         db.Users.Add(new User
         {

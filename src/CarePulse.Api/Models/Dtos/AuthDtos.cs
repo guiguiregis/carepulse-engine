@@ -1,12 +1,12 @@
 using System.ComponentModel.DataAnnotations;
-using CarePulse.Api.Models.Enums;
+using CarePulse.Api.Domain.Enums;
 
 namespace CarePulse.Api.Models.Dtos;
 
 /// <summary>
-/// Request payload for registering a new platform user.
+/// Registration payload for Practitioner / Patient accounts.
 /// </summary>
-public record RegisterRequest
+public record RegisterDto
 {
     [Required]
     [EmailAddress]
@@ -31,9 +31,9 @@ public record RegisterRequest
 }
 
 /// <summary>
-/// Request payload for JWT login.
+/// Credential payload for JWT login.
 /// </summary>
-public record LoginRequest
+public record LoginDto
 {
     [Required]
     [EmailAddress]
@@ -44,17 +44,9 @@ public record LoginRequest
 }
 
 /// <summary>
-/// JWT authentication response returned after successful login or registration.
+/// JWT authentication response.
 /// </summary>
-public record AuthResponse
-{
-    public string AccessToken { get; init; } = string.Empty;
-    public DateTime ExpiresAt { get; init; }
-    public Guid UserId { get; init; }
-    public string Email { get; init; } = string.Empty;
-    public string Role { get; init; } = string.Empty;
-    public string FullName { get; init; } = string.Empty;
-}
+public record AuthResponseDto(string Token, string Email, string Role, string FullName);
 
 /// <summary>
 /// Safe user projection without password material.

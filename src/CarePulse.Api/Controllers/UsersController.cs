@@ -15,9 +15,9 @@ namespace CarePulse.Api.Controllers;
 [Produces("application/json")]
 public class UsersController : ControllerBase
 {
-    private readonly CarePulseDbContext _db;
+    private readonly ApplicationDbContext _db;
 
-    public UsersController(CarePulseDbContext db)
+    public UsersController(ApplicationDbContext db)
     {
         _db = db;
     }

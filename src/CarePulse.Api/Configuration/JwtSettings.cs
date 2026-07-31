@@ -8,16 +8,16 @@ public class JwtSettings
     public const string SectionName = "Jwt";
 
     /// <summary>
-    /// Symmetric signing key. MUST be overridden via environment variables in production.
+    /// Symmetric signing key (HS256). Override via env var Jwt__SecretKey in production.
     /// </summary>
-    public string Secret { get; set; } = string.Empty;
+    public string SecretKey { get; set; } = string.Empty;
 
     public string Issuer { get; set; } = "CarePulse.Engine";
 
     public string Audience { get; set; } = "CarePulse.Clients";
 
     /// <summary>
-    /// Token lifetime in minutes.
+    /// Access-token lifetime in minutes.
     /// </summary>
     public int ExpirationMinutes { get; set; } = 60;
 }

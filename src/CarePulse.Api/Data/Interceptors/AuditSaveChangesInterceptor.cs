@@ -1,3 +1,4 @@
+using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;

@@ -1,4 +1,5 @@
 using CarePulse.Api.Data;
+using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Models.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,9 +16,9 @@ namespace CarePulse.Api.Controllers;
 [Produces("application/json")]
 public class AuditLogsController : ControllerBase
 {
-    private readonly CarePulseDbContext _db;
+    private readonly ApplicationDbContext _db;
 
-    public AuditLogsController(CarePulseDbContext db)
+    public AuditLogsController(ApplicationDbContext db)
     {
         _db = db;
     }

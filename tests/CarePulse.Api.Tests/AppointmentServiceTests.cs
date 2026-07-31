@@ -1,7 +1,9 @@
 using CarePulse.Api.Data;
 using CarePulse.Api.Data.Interceptors;
 using CarePulse.Api.Models.Dtos;
+using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Models.Entities;
+using CarePulse.Api.Domain.Enums;
 using CarePulse.Api.Models.Enums;
 using CarePulse.Api.Services;
 using Microsoft.EntityFrameworkCore;
@@ -15,23 +17,23 @@ namespace CarePulse.Api.Tests;
 /// </summary>
 public class AppointmentServiceTests
 {
-    private static (CarePulseDbContext Db, AppointmentService Service) CreateSut()
+    private static (ApplicationDbContext Db, AppointmentService Service) CreateSut()
     {
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(c => c.UserId).Returns(Guid.NewGuid());
         currentUser.SetupGet(c => c.IpAddress).Returns("127.0.0.1");
 
-        var options = new DbContextOptionsBuilder<CarePulseDbContext>()
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .AddInterceptors(new AuditSaveChangesInterceptor(currentUser.Object))
             .Options;
 
-        var db = new CarePulseDbContext(options);
+        var db = new ApplicationDbContext(options);
         var service = new AppointmentService(db, NullLogger<AppointmentService>.Instance);
         return (db, service);
     }
 
-    private static async Task<(User Patient, User Practitioner)> SeedUsersAsync(CarePulseDbContext db)
+    private static async Task<(User Patient, User Practitioner)> SeedUsersAsync(ApplicationDbContext db)
     {
         var patient = new User
         {

@@ -1,13 +1,12 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using CarePulse.Api.Configuration;
 using CarePulse.Api.Data;
 using CarePulse.Api.Data.Interceptors;
 using CarePulse.Api.Middlewares;
-using CarePulse.Api.Models.Entities;
 using CarePulse.Api.Services;
 using CarePulse.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -15,16 +14,29 @@ using Microsoft.OpenApi.Models;
 var builder = WebApplication.CreateBuilder(args);
 
 // ---------------------------------------------------------------------------
-// Configuration
+// Configuration — JwtSettings (SecretKey, Issuer, Audience)
 // ---------------------------------------------------------------------------
-builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection(JwtSettings.SectionName));
+builder.Services.Configure<JwtSettings>(options =>
+{
+    builder.Configuration.GetSection(JwtSettings.SectionName).Bind(options);
+    // Back-compat with older Jwt:Secret / Jwt__Secret env vars.
+    if (string.IsNullOrWhiteSpace(options.SecretKey))
+    {
+        options.SecretKey = builder.Configuration["Jwt:Secret"] ?? string.Empty;
+    }
+});
+
 var jwtSettings = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>()
     ?? throw new InvalidOperationException("Jwt configuration section is missing.");
+if (string.IsNullOrWhiteSpace(jwtSettings.SecretKey))
+{
+    jwtSettings.SecretKey = builder.Configuration["Jwt:Secret"] ?? string.Empty;
+}
 
-if (string.IsNullOrWhiteSpace(jwtSettings.Secret) || jwtSettings.Secret.Length < 32)
+if (string.IsNullOrWhiteSpace(jwtSettings.SecretKey) || jwtSettings.SecretKey.Length < 32)
 {
     throw new InvalidOperationException(
-        "Jwt:Secret must be set (min 32 chars). Override via env var Jwt__Secret in production.");
+        "Jwt:SecretKey must be set (min 32 chars). Override via env var Jwt__SecretKey in production.");
 }
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -37,13 +49,13 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<AuditSaveChangesInterceptor>();
 
-builder.Services.AddDbContext<CarePulseDbContext>((sp, options) =>
+builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
 {
     var interceptor = sp.GetRequiredService<AuditSaveChangesInterceptor>();
 
     options.UseNpgsql(connectionString, npgsql =>
     {
-        npgsql.MigrationsAssembly(typeof(CarePulseDbContext).Assembly.GetName().Name);
+        npgsql.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.GetName().Name);
         npgsql.EnableRetryOnFailure(maxRetryCount: 5);
     });
 
@@ -53,8 +65,6 @@ builder.Services.AddDbContext<CarePulseDbContext>((sp, options) =>
 // ---------------------------------------------------------------------------
 // Application services
 // ---------------------------------------------------------------------------
-builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
-builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 
@@ -62,11 +72,7 @@ builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 // JWT Bearer authentication + RBAC
 // ---------------------------------------------------------------------------
 builder.Services
-    .AddAuthentication(options =>
-    {
-        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-        options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-    })
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
         options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
@@ -79,7 +85,7 @@ builder.Services
             ValidateIssuerSigningKey = true,
             ValidIssuer = jwtSettings.Issuer,
             ValidAudience = jwtSettings.Audience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Secret)),
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
             ClockSkew = TimeSpan.FromMinutes(1),
             RoleClaimType = System.Security.Claims.ClaimTypes.Role,
             NameClaimType = System.Security.Claims.ClaimTypes.Email
@@ -109,7 +115,12 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        // Allow Role: "Patient" | "Practitioner" | "Admin" from the Next.js client.
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -117,7 +128,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "CarePulse Engine API",
         Version = "v1",
-        Description = "High-security multi-tenant healthcare workflow API with HIPAA/PIPEDA-style auditing."
+        Description = "High-security multi-tenant healthcare workflow API with JWT RBAC and auditing."
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -153,7 +164,7 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.AddHealthChecks()
-    .AddDbContextCheck<CarePulseDbContext>("database");
+    .AddDbContextCheck<ApplicationDbContext>("database");
 
 var app = builder.Build();
 
@@ -180,9 +191,6 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHealthChecks("/health");
 
-// ---------------------------------------------------------------------------
-// Database migrate + seed (safe for container startup with retry)
-// ---------------------------------------------------------------------------
 await InitializeDatabaseWithRetryAsync(app.Services, app.Logger);
 
 app.Run();

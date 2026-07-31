@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 namespace CarePulse.Api.Data.Migrations;
 
-[DbContext(typeof(CarePulseDbContext))]
+[DbContext(typeof(ApplicationDbContext))]
 [Migration("20260730100000_InitialCreate")]
 partial class InitialCreate
 {
@@ -114,7 +114,7 @@ partial class InitialCreate
                 b.ToTable("audit_logs", (string)null);
             });
 
-        modelBuilder.Entity("CarePulse.Api.Models.Entities.User", b =>
+        modelBuilder.Entity("CarePulse.Api.Domain.Entities.User", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -163,13 +163,13 @@ partial class InitialCreate
 
         modelBuilder.Entity("CarePulse.Api.Models.Entities.Appointment", b =>
             {
-                b.HasOne("CarePulse.Api.Models.Entities.User", "Patient")
+                b.HasOne("CarePulse.Api.Domain.Entities.User", "Patient")
                     .WithMany("PatientAppointments")
                     .HasForeignKey("PatientId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
-                b.HasOne("CarePulse.Api.Models.Entities.User", "Practitioner")
+                b.HasOne("CarePulse.Api.Domain.Entities.User", "Practitioner")
                     .WithMany("PractitionerAppointments")
                     .HasForeignKey("PractitionerId")
                     .OnDelete(DeleteBehavior.Restrict)
@@ -182,7 +182,7 @@ partial class InitialCreate
 
         modelBuilder.Entity("CarePulse.Api.Models.Entities.AuditLog", b =>
             {
-                b.HasOne("CarePulse.Api.Models.Entities.User", "User")
+                b.HasOne("CarePulse.Api.Domain.Entities.User", "User")
                     .WithMany("AuditLogs")
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.SetNull);
@@ -190,7 +190,7 @@ partial class InitialCreate
                 b.Navigation("User");
             });
 
-        modelBuilder.Entity("CarePulse.Api.Models.Entities.User", b =>
+        modelBuilder.Entity("CarePulse.Api.Domain.Entities.User", b =>
             {
                 b.Navigation("AuditLogs");
 

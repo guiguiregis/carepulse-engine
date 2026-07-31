@@ -25,15 +25,15 @@ public class AuthController : ControllerBase
     /// </summary>
     [HttpPost("register")]
     [AllowAnonymous]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AuthResponse>> Register(
-        [FromBody] RegisterRequest request,
+    public async Task<ActionResult<AuthResponseDto>> Register(
+        [FromBody] RegisterDto request,
         CancellationToken cancellationToken)
     {
         var response = await _authService.RegisterAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(Register), new { id = response.UserId }, response);
+        return StatusCode(StatusCodes.Status201Created, response);
     }
 
     /// <summary>
@@ -41,10 +41,10 @@ public class AuthController : ControllerBase
     /// </summary>
     [HttpPost("login")]
     [AllowAnonymous]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<AuthResponse>> Login(
-        [FromBody] LoginRequest request,
+    public async Task<ActionResult<AuthResponseDto>> Login(
+        [FromBody] LoginDto request,
         CancellationToken cancellationToken)
     {
         var response = await _authService.LoginAsync(request, cancellationToken);

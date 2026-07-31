@@ -1,5 +1,5 @@
+using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Models.Entities;
-using CarePulse.Api.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace CarePulse.Api.Data;
@@ -7,9 +7,9 @@ namespace CarePulse.Api.Data;
 /// <summary>
 /// Primary EF Core database context for the CarePulse Engine modular monolith.
 /// </summary>
-public class CarePulseDbContext : DbContext
+public class ApplicationDbContext : DbContext
 {
-    public CarePulseDbContext(DbContextOptions<CarePulseDbContext> options)
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
     {
     }
@@ -73,7 +73,6 @@ public class CarePulseDbContext : DbContext
             .HasForeignKey(a => a.PractitionerId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Speeds up overlap checks: practitioner + schedule window lookups.
         entity.HasIndex(a => new { a.PractitionerId, a.ScheduledAt });
         entity.HasIndex(a => new { a.PatientId, a.ScheduledAt });
     }
@@ -98,8 +97,5 @@ public class CarePulseDbContext : DbContext
             .WithMany(u => u.AuditLogs)
             .HasForeignKey(a => a.UserId)
             .OnDelete(DeleteBehavior.SetNull);
-
-        // Audit rows are append-only from the application perspective.
-        // DB-level immutability can be enforced later with triggers/RLS policies.
     }
 }

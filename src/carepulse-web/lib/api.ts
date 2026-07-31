@@ -3,21 +3,23 @@ import axios, {
   type AxiosInstance,
   type InternalAxiosRequestConfig,
 } from "axios";
+import { clearSession, readTokenFromStorage } from "@/lib/auth-storage";
 import type {
   Appointment,
   AuthResponse,
   CreateAppointmentRequest,
+  LoginCredentials,
+  RegisterData,
   UserSummary,
 } from "@/lib/types";
-
-const TOKEN_KEY = "carepulse.accessToken";
-const USER_KEY = "carepulse.user";
 
 export interface ApiErrorPayload {
   traceId?: string;
   message?: string;
   detail?: string | null;
   statusCode?: number;
+  title?: string;
+  errors?: Record<string, string[]>;
 }
 
 /** Base URL: env override, else local CarePulse.Api launch profile. */
@@ -33,51 +35,17 @@ export const api: AxiosInstance = axios.create({
   },
 });
 
-function readToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
+export async function loginRequest(credentials: LoginCredentials) {
+  const { data } = await api.post<AuthResponse>("/auth/login", credentials);
+  return data;
 }
 
-function clearSession() {
-  if (typeof window === "undefined") return;
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-}
-
-export function setAccessToken(token: string) {
-  localStorage.setItem(TOKEN_KEY, token);
-}
-
-export function getAccessToken(): string | null {
-  return readToken();
-}
-
-/**
- * Ensures a JWT exists for local development by logging in as the seeded admin
- * when no token is present. Production UIs should replace this with a real login flow.
- */
-export async function ensureAuthenticated(): Promise<void> {
-  if (readToken()) return;
-
-  const { data } = await api.post<AuthResponse>("/auth/login", {
-    email: "admin@carepulse.local",
-    password: "ChangeMe_Admin!234",
-  });
-
-  setAccessToken(data.accessToken);
-  localStorage.setItem(
-    USER_KEY,
-    JSON.stringify({
-      userId: data.userId,
-      email: data.email,
-      role: data.role,
-      fullName: data.fullName,
-    }),
-  );
+export async function registerRequest(data: RegisterData) {
+  const { data: response } = await api.post<AuthResponse>("/auth/register", data);
+  return response;
 }
 
 export async function getAppointments(): Promise<Appointment[]> {
-  await ensureAuthenticated();
   const { data } = await api.get<Appointment[]>("/appointments");
   return data;
 }
@@ -85,13 +53,11 @@ export async function getAppointments(): Promise<Appointment[]> {
 export async function createAppointment(
   payload: CreateAppointmentRequest,
 ): Promise<Appointment> {
-  await ensureAuthenticated();
   const { data } = await api.post<Appointment>("/appointments", payload);
   return data;
 }
 
 export async function getUsers(): Promise<UserSummary[]> {
-  await ensureAuthenticated();
   const { data } = await api.get<UserSummary[]>("/users");
   return data;
 }
@@ -100,9 +66,18 @@ export async function getUsers(): Promise<UserSummary[]> {
 export function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
     const payload = error.response?.data;
+    const validation = payload?.errors
+      ? Object.values(payload.errors).flat().filter(Boolean)
+      : [];
+
+    if (validation.length > 0) {
+      return validation.join(" ");
+    }
+
     return (
       payload?.detail ||
       payload?.message ||
+      payload?.title ||
       error.message ||
       "An unexpected API error occurred."
     );
@@ -112,12 +87,9 @@ export function getApiErrorMessage(error: unknown): string {
   return "An unexpected API error occurred.";
 }
 
-// ---------------------------------------------------------------------------
-// Request interceptor — attach Bearer JWT from localStorage
-// ---------------------------------------------------------------------------
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token = readToken();
+    const token = readTokenFromStorage();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -126,9 +98,6 @@ api.interceptors.request.use(
   (error: AxiosError) => Promise.reject(error),
 );
 
-// ---------------------------------------------------------------------------
-// Response interceptor — global error handling
-// ---------------------------------------------------------------------------
 api.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiErrorPayload>) => {

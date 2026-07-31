@@ -1,6 +1,8 @@
 using CarePulse.Api.Data;
 using CarePulse.Api.Models.Dtos;
+using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Models.Entities;
+using CarePulse.Api.Domain.Enums;
 using CarePulse.Api.Models.Enums;
 using CarePulse.Api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -19,10 +21,10 @@ public sealed class AppointmentService : IAppointmentService
         AppointmentStatus.InProgress
     };
 
-    private readonly CarePulseDbContext _db;
+    private readonly ApplicationDbContext _db;
     private readonly ILogger<AppointmentService> _logger;
 
-    public AppointmentService(CarePulseDbContext db, ILogger<AppointmentService> logger)
+    public AppointmentService(ApplicationDbContext db, ILogger<AppointmentService> logger)
     {
         _db = db;
         _logger = logger;
@@ -139,7 +141,7 @@ public sealed class AppointmentService : IAppointmentService
             .OrderByDescending(a => a.ScheduledAt)
             .ToListAsync(cancellationToken);
 
-        return appointments.Select(MapToDto).ToList();
+        return appointments.Select(a => MapToDto(a)).ToList();
     }
 
     public async Task<IReadOnlyList<AppointmentDto>> GetForPractitionerAsync(
@@ -153,7 +155,7 @@ public sealed class AppointmentService : IAppointmentService
             .OrderBy(a => a.ScheduledAt)
             .ToListAsync(cancellationToken);
 
-        return appointments.Select(MapToDto).ToList();
+        return appointments.Select(a => MapToDto(a)).ToList();
     }
 
     public async Task<AppointmentDto?> UpdateAsync(
@@ -194,22 +196,28 @@ public sealed class AppointmentService : IAppointmentService
         var practitioner = await _db.Users.AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == appointment.PractitionerId, cancellationToken);
 
-        appointment.Patient = patient;
-        appointment.Practitioner = practitioner;
-        return MapToDto(appointment);
+        return MapToDto(
+            appointment,
+            patient is null ? null : $"{patient.FirstName} {patient.LastName}",
+            practitioner is null ? null : $"{practitioner.FirstName} {practitioner.LastName}");
     }
 
-    private static AppointmentDto MapToDto(Appointment appointment) => new()
+    private static AppointmentDto MapToDto(
+        Appointment appointment,
+        string? patientName = null,
+        string? practitionerName = null) => new()
     {
         Id = appointment.Id,
         PatientId = appointment.PatientId,
         PractitionerId = appointment.PractitionerId,
-        PatientName = appointment.Patient is null
-            ? null
-            : $"{appointment.Patient.FirstName} {appointment.Patient.LastName}",
-        PractitionerName = appointment.Practitioner is null
-            ? null
-            : $"{appointment.Practitioner.FirstName} {appointment.Practitioner.LastName}",
+        PatientName = patientName
+            ?? (appointment.Patient is null
+                ? null
+                : $"{appointment.Patient.FirstName} {appointment.Patient.LastName}"),
+        PractitionerName = practitionerName
+            ?? (appointment.Practitioner is null
+                ? null
+                : $"{appointment.Practitioner.FirstName} {appointment.Practitioner.LastName}"),
         ScheduledAt = appointment.ScheduledAt,
         DurationMinutes = appointment.DurationMinutes,
         EndsAt = appointment.EndsAt,
