@@ -28,6 +28,13 @@ public record RegisterDto
 
     [Required]
     public UserRole Role { get; init; } = UserRole.Patient;
+
+    /// <summary>
+    /// Clinic code issued to the practice (for example HARBOR).
+    /// </summary>
+    [Required]
+    [MaxLength(32)]
+    public string ClinicCode { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -46,7 +53,13 @@ public record LoginDto
 /// <summary>
 /// JWT authentication response.
 /// </summary>
-public record AuthResponseDto(string Token, string Email, string Role, string FullName);
+public record AuthResponseDto(
+    string Token,
+    string Email,
+    string Role,
+    string FullName,
+    Guid ClinicId,
+    string ClinicName);
 
 /// <summary>
 /// Safe user projection without password material.

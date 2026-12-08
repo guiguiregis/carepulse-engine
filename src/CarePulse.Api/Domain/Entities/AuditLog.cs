@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace CarePulse.Api.Domain.Entities;
 
 /// <summary>
-/// Immutable HIPAA/PIPEDA-style audit trail entry.
+/// Immutable audit trail entry for sensitive create, update, and delete actions.
 /// Written automatically by the EF Core audit interceptor; never updated or deleted.
 /// </summary>
 public class AuditLog
@@ -58,4 +58,10 @@ public class AuditLog
     /// </summary>
     [MaxLength(64)]
     public string? IpAddress { get; set; }
+
+    /// <summary>
+    /// Clinic that owned the mutated record. Stored without a foreign key so history
+    /// survives clinic deletion and stays immutable.
+    /// </summary>
+    public Guid ClinicId { get; set; }
 }

@@ -9,7 +9,9 @@ import {
   Palette,
   ShieldCheck,
 } from "lucide-react";
-import { useLocalSettings } from "@/hooks/useLocalSettings";
+import { ThemeSync, useUpdateUserSettings, useUserSettings } from "@/hooks/useUserSettings";
+import { getApiErrorMessage } from "@/lib/api";
+import type { UserSettings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type TabId = "general" | "notifications" | "security";
@@ -17,28 +19,32 @@ type TabId = "general" | "notifications" | "security";
 const tabs: { id: TabId; label: string }[] = [
   { id: "general", label: "General" },
   { id: "notifications", label: "Notifications" },
-  { id: "security", label: "Security / Compliance" },
+  { id: "security", label: "Security" },
 ];
 
 export default function SettingsPage() {
   const [tab, setTab] = useState<TabId>("general");
   const [saved, setSaved] = useState(false);
-  const {
-    hydrated,
-    general,
-    notifications,
-    security,
-    saveGeneral,
-    saveNotifications,
-    saveSecurity,
-  } = useLocalSettings();
+  const [error, setError] = useState<string | null>(null);
+  const settingsQuery = useUserSettings();
+  const updateSettings = useUpdateUserSettings();
 
   const flashSaved = () => {
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
   };
 
-  if (!hydrated) {
+  const save = async (next: UserSettings) => {
+    setError(null);
+    try {
+      await updateSettings.mutateAsync(next);
+      flashSaved();
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    }
+  };
+
+  if (settingsQuery.isLoading || !settingsQuery.data) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center text-[var(--ink-muted)]">
         <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
@@ -46,24 +52,33 @@ export default function SettingsPage() {
     );
   }
 
+  const settings = settingsQuery.data;
+
   return (
     <div className="space-y-4 sm:space-y-6">
+      <ThemeSync />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-[family-name:var(--font-display)] text-2xl tracking-tight text-[var(--ink)] sm:text-3xl">
             Settings
           </h1>
           <p className="mt-1 text-sm text-[var(--ink-muted)]">
-            Workspace preferences for theme, alerts, and compliance posture.
+            Workspace preferences saved to your account.
           </p>
         </div>
         {saved ? (
           <p className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700">
             <CheckCircle2 className="h-4 w-4" />
-            Saved locally
+            Saved
           </p>
         ) : null}
       </div>
+
+      {error || settingsQuery.isError ? (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
+          {error || getApiErrorMessage(settingsQuery.error)}
+        </p>
+      ) : null}
 
       <div className="flex flex-col gap-4 md:grid md:grid-cols-3 md:gap-6">
         <nav className="flex gap-2 overflow-x-auto md:flex-col md:overflow-visible">
@@ -97,15 +112,14 @@ export default function SettingsPage() {
               <label className="block space-y-1.5 text-sm">
                 <span className="font-medium text-[var(--ink)]">Theme mode</span>
                 <select
-                  value={general.theme}
+                  value={settings.theme}
                   onChange={(e) => {
-                    saveGeneral({
-                      ...general,
-                      theme: e.target.value as typeof general.theme,
+                    void save({
+                      ...settings,
+                      theme: e.target.value as UserSettings["theme"],
                     });
-                    flashSaved();
                   }}
-                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 outline-none ring-[var(--accent)] focus:ring-2"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 text-[var(--ink)] outline-none ring-[var(--accent)] focus:ring-2"
                 >
                   <option value="system">System</option>
                   <option value="light">Light</option>
@@ -119,15 +133,14 @@ export default function SettingsPage() {
                   Language
                 </span>
                 <select
-                  value={general.language}
+                  value={settings.language}
                   onChange={(e) => {
-                    saveGeneral({
-                      ...general,
-                      language: e.target.value as typeof general.language,
+                    void save({
+                      ...settings,
+                      language: e.target.value as UserSettings["language"],
                     });
-                    flashSaved();
                   }}
-                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 outline-none ring-[var(--accent)] focus:ring-2"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 text-[var(--ink)] outline-none ring-[var(--accent)] focus:ring-2"
                 >
                   <option value="en">English</option>
                   <option value="fr">Français</option>
@@ -151,13 +164,9 @@ export default function SettingsPage() {
                 </span>
                 <input
                   type="checkbox"
-                  checked={notifications.emailAppointments}
+                  checked={settings.emailAppointments}
                   onChange={(e) => {
-                    saveNotifications({
-                      ...notifications,
-                      emailAppointments: e.target.checked,
-                    });
-                    flashSaved();
+                    void save({ ...settings, emailAppointments: e.target.checked });
                   }}
                   className="h-5 w-5 accent-[var(--accent)]"
                 />
@@ -169,13 +178,9 @@ export default function SettingsPage() {
                 </span>
                 <input
                   type="checkbox"
-                  checked={notifications.emailAuditAlerts}
+                  checked={settings.emailAuditAlerts}
                   onChange={(e) => {
-                    saveNotifications({
-                      ...notifications,
-                      emailAuditAlerts: e.target.checked,
-                    });
-                    flashSaved();
+                    void save({ ...settings, emailAuditAlerts: e.target.checked });
                   }}
                   className="h-5 w-5 accent-[var(--accent)]"
                 />
@@ -188,7 +193,7 @@ export default function SettingsPage() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[var(--accent)]" />
                 <h2 className="text-base font-semibold text-[var(--ink)]">
-                  Security &amp; compliance
+                  Security
                 </h2>
               </div>
 
@@ -200,42 +205,41 @@ export default function SettingsPage() {
                   type="number"
                   min={15}
                   max={480}
-                  value={security.sessionTimeoutMinutes}
+                  value={settings.sessionTimeoutMinutes}
                   onChange={(e) => {
-                    saveSecurity({
-                      ...security,
+                    void save({
+                      ...settings,
                       sessionTimeoutMinutes: Number(e.target.value) || 60,
                     });
-                    flashSaved();
                   }}
-                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 outline-none ring-[var(--accent)] focus:ring-2"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 text-[var(--ink)] outline-none ring-[var(--accent)] focus:ring-2"
                 />
               </label>
 
               <div className="rounded-xl border border-teal-100 bg-teal-50/60 px-4 py-4 text-sm text-teal-950">
-                <p className="font-semibold">HIPAA / PIPEDA data retention</p>
+                <p className="font-semibold">Audit retention</p>
                 <p className="mt-1 text-teal-900/80">
-                  CarePulse retains immutable audit logs for compliance review.
-                  Clinical records follow your organization’s retention schedule
-                  and must not be deleted while associated appointments exist.
+                  CarePulse keeps an append-only audit log of sensitive changes
+                  inside each clinic. This is a design choice for review, not a
+                  HIPAA or PIPEDA certification.
                 </p>
               </div>
 
               <label className="flex min-h-[44px] items-start gap-3 rounded-xl border border-[var(--line)] px-4 py-3">
                 <input
                   type="checkbox"
-                  checked={security.acknowledgeHipaaRetention}
+                  checked={settings.acknowledgeAuditRetention}
                   onChange={(e) => {
-                    saveSecurity({
-                      ...security,
-                      acknowledgeHipaaRetention: e.target.checked,
+                    void save({
+                      ...settings,
+                      acknowledgeAuditRetention: e.target.checked,
                     });
-                    flashSaved();
                   }}
                   className="mt-1 h-5 w-5 accent-[var(--accent)]"
                 />
                 <span className="text-sm text-[var(--ink)]">
-                  I acknowledge the HIPAA/PIPEDA retention notice for this tenant.
+                  I acknowledge that audit entries in this clinic are retained
+                  and are not edited after they are written.
                 </span>
               </label>
             </div>

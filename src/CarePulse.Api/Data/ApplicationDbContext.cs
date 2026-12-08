@@ -6,32 +6,57 @@ namespace CarePulse.Api.Data;
 
 /// <summary>
 /// Primary EF Core database context for the CarePulse Engine modular monolith.
+/// Clinical queries are limited to the caller's clinic when a clinic claim is present.
 /// </summary>
 public class ApplicationDbContext : DbContext
 {
-    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+    private readonly Guid? _clinicId;
+
+    public ApplicationDbContext(
+        DbContextOptions<ApplicationDbContext> options,
+        ICurrentUserService? currentUser = null)
         : base(options)
     {
+        _clinicId = currentUser?.ClinicId;
     }
 
+    public DbSet<Clinic> Clinics => Set<Clinic>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Patient> Patients => Set<Patient>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
+        ConfigureClinic(modelBuilder);
         ConfigureUser(modelBuilder);
         ConfigurePatient(modelBuilder);
         ConfigureAppointment(modelBuilder);
         ConfigureAuditLog(modelBuilder);
         ConfigureNotification(modelBuilder);
+        ConfigureUserPreference(modelBuilder);
     }
 
-    private static void ConfigureUser(ModelBuilder modelBuilder)
+    private static void ConfigureClinic(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<Clinic>();
+
+        entity.ToTable("clinics");
+        entity.HasKey(c => c.Id);
+
+        entity.Property(c => c.Name).IsRequired().HasMaxLength(120);
+        entity.Property(c => c.Code).IsRequired().HasMaxLength(32);
+        entity.HasIndex(c => c.Code).IsUnique();
+
+        entity.Property(c => c.CreatedAt)
+            .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
+    }
+
+    private void ConfigureUser(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<User>();
 
@@ -51,9 +76,20 @@ public class ApplicationDbContext : DbContext
 
         entity.Property(u => u.CreatedAt)
             .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
+
+        entity.HasOne(u => u.Clinic)
+            .WithMany(c => c.Users)
+            .HasForeignKey(u => u.ClinicId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        entity.HasIndex(u => u.ClinicId);
+
+        // Unauthenticated work (login, seeding, unit tests) leaves clinic id null and sees every row.
+        // Authenticated requests only see their clinic. Login uses IgnoreQueryFilters explicitly.
+        entity.HasQueryFilter(u => _clinicId == null || u.ClinicId == _clinicId);
     }
 
-    private static void ConfigurePatient(ModelBuilder modelBuilder)
+    private void ConfigurePatient(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<Patient>();
 
@@ -63,7 +99,7 @@ public class ApplicationDbContext : DbContext
         entity.Property(p => p.FirstName).IsRequired().HasMaxLength(100);
         entity.Property(p => p.LastName).IsRequired().HasMaxLength(100);
         entity.Property(p => p.Email).IsRequired().HasMaxLength(256);
-        entity.HasIndex(p => p.Email).IsUnique();
+        entity.HasIndex(p => new { p.ClinicId, p.Email }).IsUnique();
 
         entity.Property(p => p.PhoneNumber).HasMaxLength(32);
         entity.Property(p => p.BloodType).HasMaxLength(8);
@@ -73,9 +109,17 @@ public class ApplicationDbContext : DbContext
             .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
 
         entity.HasIndex(p => new { p.LastName, p.FirstName });
+        entity.HasIndex(p => p.ClinicId);
+
+        entity.HasOne(p => p.Clinic)
+            .WithMany()
+            .HasForeignKey(p => p.ClinicId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        entity.HasQueryFilter(p => _clinicId == null || p.ClinicId == _clinicId);
     }
 
-    private static void ConfigureAppointment(ModelBuilder modelBuilder)
+    private void ConfigureAppointment(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<Appointment>();
 
@@ -100,11 +144,19 @@ public class ApplicationDbContext : DbContext
             .HasForeignKey(a => a.PractitionerId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        entity.HasOne(a => a.Clinic)
+            .WithMany()
+            .HasForeignKey(a => a.ClinicId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         entity.HasIndex(a => new { a.PractitionerId, a.ScheduledAt });
         entity.HasIndex(a => new { a.PatientId, a.ScheduledAt });
+        entity.HasIndex(a => a.ClinicId);
+
+        entity.HasQueryFilter(a => _clinicId == null || a.ClinicId == _clinicId);
     }
 
-    private static void ConfigureAuditLog(ModelBuilder modelBuilder)
+    private void ConfigureAuditLog(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<AuditLog>();
 
@@ -124,11 +176,14 @@ public class ApplicationDbContext : DbContext
         entity.HasIndex(a => new { a.EntityName, a.EntityId });
         entity.HasIndex(a => a.UserId);
         entity.HasIndex(a => a.UserEmail);
+        entity.HasIndex(a => a.ClinicId);
+
+        entity.HasQueryFilter(a => _clinicId == null || a.ClinicId == _clinicId);
 
         // Immutable append-only trail — no FK so deleting users never mutates history.
     }
 
-    private static void ConfigureNotification(ModelBuilder modelBuilder)
+    private void ConfigureNotification(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<Notification>();
 
@@ -148,5 +203,25 @@ public class ApplicationDbContext : DbContext
             .WithMany()
             .HasForeignKey(n => n.UserId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasQueryFilter(n => _clinicId == null || n.User!.ClinicId == _clinicId);
+    }
+
+    private void ConfigureUserPreference(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<UserPreference>();
+
+        entity.ToTable("user_preferences");
+        entity.HasKey(p => p.UserId);
+
+        entity.Property(p => p.Theme).IsRequired().HasMaxLength(16);
+        entity.Property(p => p.Language).IsRequired().HasMaxLength(8);
+
+        entity.HasOne(p => p.User)
+            .WithMany()
+            .HasForeignKey(p => p.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasQueryFilter(p => _clinicId == null || p.User!.ClinicId == _clinicId);
     }
 }

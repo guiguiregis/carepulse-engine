@@ -60,9 +60,19 @@ public class AppointmentServiceTests
 
     private static async Task<(Patient Patient, User Practitioner)> SeedAsync(ApplicationDbContext db)
     {
+        var clinic = new Clinic
+        {
+            Id = Guid.NewGuid(),
+            Name = "Harbor Health",
+            Code = "HARBOR",
+            CreatedAt = DateTime.UtcNow
+        };
+        db.Clinics.Add(clinic);
+
         var patient = new Patient
         {
             Id = Guid.NewGuid(),
+            ClinicId = clinic.Id,
             Email = "patient@test.local",
             FirstName = "Pat",
             LastName = "IENT",
@@ -72,6 +82,7 @@ public class AppointmentServiceTests
         var practitioner = new User
         {
             Id = Guid.NewGuid(),
+            ClinicId = clinic.Id,
             Email = "doc@test.local",
             PasswordHash = "hash",
             Role = UserRole.Practitioner,

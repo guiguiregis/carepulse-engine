@@ -36,5 +36,10 @@ public class Patient
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    [Required]
+    public Guid ClinicId { get; set; }
+
+    public Clinic? Clinic { get; set; }
+
     public ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
 }

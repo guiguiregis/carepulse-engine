@@ -7,5 +7,7 @@ namespace CarePulse.Api.Data;
 public interface ICurrentUserService
 {
     Guid? UserId { get; }
+    Guid? ClinicId { get; }
+    string? ClinicName { get; }
     string? IpAddress { get; }
 }

@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Json;
+using CarePulse.Api.Configuration;
 using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Models.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -96,7 +97,8 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 EntityId = ResolvePrimaryKey(entry),
                 Changes = BuildChangeSummary(entry),
                 Timestamp = now,
-                IpAddress = ip
+                IpAddress = ip,
+                ClinicId = ResolveClinicId(entry)
             };
 
             context.Set<AuditLog>().Add(audit);
@@ -154,6 +156,24 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         }
 
         return context.Connection.RemoteIpAddress?.ToString();
+    }
+
+    private Guid ResolveClinicId(EntityEntry entry)
+    {
+        var claim = _httpContextAccessor.HttpContext?.User?.FindFirstValue(CarePulseClaims.ClinicId);
+        if (Guid.TryParse(claim, out var fromToken) && fromToken != Guid.Empty)
+        {
+            return fromToken;
+        }
+
+        var property = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "ClinicId");
+        if (property is null)
+        {
+            return Guid.Empty;
+        }
+
+        var value = entry.State == EntityState.Deleted ? property.OriginalValue : property.CurrentValue;
+        return value is Guid clinicId ? clinicId : Guid.Empty;
     }
 
     private static string ResolvePrimaryKey(EntityEntry entry)

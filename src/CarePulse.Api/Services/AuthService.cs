@@ -38,8 +38,19 @@ public sealed class AuthService : IAuthService
         CancellationToken cancellationToken = default)
     {
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var clinicCode = request.ClinicCode.Trim().ToUpperInvariant();
+
+        if (string.IsNullOrWhiteSpace(clinicCode))
+        {
+            throw new ArgumentException("Clinic code is required.");
+        }
+
+        var clinic = await _db.Clinics
+            .FirstOrDefaultAsync(c => c.Code == clinicCode, cancellationToken)
+            ?? throw new ArgumentException("Unknown clinic code.");
 
         var exists = await _db.Users
+            .IgnoreQueryFilters()
             .AnyAsync(u => u.Email == normalizedEmail, cancellationToken);
 
         if (exists)
@@ -60,6 +71,8 @@ public sealed class AuthService : IAuthService
             FirstName = request.FirstName.Trim(),
             LastName = request.LastName.Trim(),
             Role = request.Role,
+            ClinicId = clinic.Id,
+            Clinic = clinic,
             CreatedAt = DateTime.UtcNow,
             IsActive = true,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password)
@@ -68,7 +81,7 @@ public sealed class AuthService : IAuthService
         _db.Users.Add(user);
         await _db.SaveChangesAsync(cancellationToken);
 
-        return BuildAuthResponse(user);
+        return BuildAuthResponse(user, clinic);
     }
 
     public async Task<AuthResponseDto> LoginAsync(
@@ -78,9 +91,11 @@ public sealed class AuthService : IAuthService
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
         var user = await _db.Users
+            .IgnoreQueryFilters()
+            .Include(u => u.Clinic)
             .FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
 
-        if (user is null || !user.IsActive)
+        if (user is null || !user.IsActive || user.Clinic is null)
         {
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
@@ -91,20 +106,26 @@ public sealed class AuthService : IAuthService
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
-        return BuildAuthResponse(user);
+        return BuildAuthResponse(user, user.Clinic);
     }
 
-    private AuthResponseDto BuildAuthResponse(User user)
+    private AuthResponseDto BuildAuthResponse(User user, Clinic clinic)
     {
-        var token = GenerateJwtToken(user);
+        var token = GenerateJwtToken(user, clinic);
         var fullName = $"{user.FirstName} {user.LastName}".Trim();
-        return new AuthResponseDto(token, user.Email, user.Role.ToString(), fullName);
+        return new AuthResponseDto(
+            token,
+            user.Email,
+            user.Role.ToString(),
+            fullName,
+            clinic.Id,
+            clinic.Name);
     }
 
     /// <summary>
     /// Issues an HS256 JWT with NameIdentifier, Email, and Role claims for RBAC.
     /// </summary>
-    private string GenerateJwtToken(User user)
+    private string GenerateJwtToken(User user, Clinic clinic)
     {
         var expiresAt = DateTime.UtcNow.AddMinutes(_jwt.ExpirationMinutes);
 
@@ -114,7 +135,9 @@ public sealed class AuthService : IAuthService
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Email, user.Email),
-            new(ClaimTypes.Role, user.Role.ToString())
+            new(ClaimTypes.Role, user.Role.ToString()),
+            new(CarePulseClaims.ClinicId, clinic.Id.ToString()),
+            new(CarePulseClaims.ClinicName, clinic.Name)
         };
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.SecretKey));

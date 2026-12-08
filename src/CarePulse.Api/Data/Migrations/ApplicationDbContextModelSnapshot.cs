@@ -36,6 +36,9 @@ namespace CarePulse.Api.Data.Migrations
                     b.Property<string>("Changes")
                         .HasColumnType("text");
 
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("EntityId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -65,6 +68,8 @@ namespace CarePulse.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClinicId");
+
                     b.HasIndex("Timestamp");
 
                     b.HasIndex("UserEmail");
@@ -74,6 +79,35 @@ namespace CarePulse.Api.Data.Migrations
                     b.HasIndex("EntityName", "EntityId");
 
                     b.ToTable("audit_logs", (string)null);
+                });
+
+            modelBuilder.Entity("CarePulse.Api.Domain.Entities.Clinic", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("clinics", (string)null);
                 });
 
             modelBuilder.Entity("CarePulse.Api.Domain.Entities.Notification", b =>
@@ -129,6 +163,9 @@ namespace CarePulse.Api.Data.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
 
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -162,7 +199,9 @@ namespace CarePulse.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Email")
+                    b.HasIndex("ClinicId");
+
+                    b.HasIndex("ClinicId", "Email")
                         .IsUnique();
 
                     b.HasIndex("LastName", "FirstName");
@@ -174,6 +213,9 @@ namespace CarePulse.Api.Data.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClinicId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -211,16 +253,53 @@ namespace CarePulse.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClinicId");
+
                     b.HasIndex("Email")
                         .IsUnique();
 
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("CarePulse.Api.Domain.Entities.UserPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AcknowledgeAuditRetention")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EmailAppointments")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EmailAuditAlerts")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<int>("SessionTimeoutMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Theme")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_preferences", (string)null);
+                });
+
             modelBuilder.Entity("CarePulse.Api.Models.Entities.Appointment", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClinicId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -258,6 +337,8 @@ namespace CarePulse.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClinicId");
+
                     b.HasIndex("PatientId", "ScheduledAt");
 
                     b.HasIndex("PractitionerId", "ScheduledAt");
@@ -276,8 +357,47 @@ namespace CarePulse.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("CarePulse.Api.Domain.Entities.Patient", b =>
+                {
+                    b.HasOne("CarePulse.Api.Domain.Entities.Clinic", "Clinic")
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Clinic");
+                });
+
+            modelBuilder.Entity("CarePulse.Api.Domain.Entities.User", b =>
+                {
+                    b.HasOne("CarePulse.Api.Domain.Entities.Clinic", "Clinic")
+                        .WithMany("Users")
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Clinic");
+                });
+
+            modelBuilder.Entity("CarePulse.Api.Domain.Entities.UserPreference", b =>
+                {
+                    b.HasOne("CarePulse.Api.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("CarePulse.Api.Models.Entities.Appointment", b =>
                 {
+                    b.HasOne("CarePulse.Api.Domain.Entities.Clinic", "Clinic")
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("CarePulse.Api.Domain.Entities.Patient", "Patient")
                         .WithMany("Appointments")
                         .HasForeignKey("PatientId")
@@ -290,9 +410,16 @@ namespace CarePulse.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Clinic");
+
                     b.Navigation("Patient");
 
                     b.Navigation("Practitioner");
+                });
+
+            modelBuilder.Entity("CarePulse.Api.Domain.Entities.Clinic", b =>
+                {
+                    b.Navigation("Users");
                 });
 
             modelBuilder.Entity("CarePulse.Api.Domain.Entities.Patient", b =>

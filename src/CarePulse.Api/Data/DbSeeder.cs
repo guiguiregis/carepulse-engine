@@ -1,16 +1,26 @@
 using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Domain.Enums;
+using CarePulse.Api.Models.Entities;
+using CarePulse.Api.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace CarePulse.Api.Data;
 
 /// <summary>
-/// Applies pending migrations and seeds a default Admin account for local/dev bootstrap.
+/// Applies pending migrations and, when enabled, seeds two demo clinics with fake clinical data.
 /// </summary>
 public static class DbSeeder
 {
-    public const string DefaultAdminEmail = "admin@carepulse.local";
-    public const string DefaultAdminPassword = "ChangeMe_Admin!234";
+    public const string DemoPassword = "ChangeMe_Admin!234";
+    public const string HarborAdminEmail = "admin@carepulse.local";
+    public const string HarborPractitionerEmail = "maya.chen@carepulse.local";
+    public const string NorthsideAdminEmail = "north.admin@carepulse.local";
+
+    public static readonly Guid HarborClinicId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    public static readonly Guid NorthsideClinicId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    public static readonly Guid HarborAdminId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    public static readonly Guid HarborPractitionerId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+    public static readonly Guid NorthsideAdminId = Guid.Parse("55555555-5555-5555-5555-555555555555");
 
     public static async Task InitializeAsync(IServiceProvider services)
     {
@@ -18,6 +28,7 @@ public static class DbSeeder
         var sp = scope.ServiceProvider;
         var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder");
         var db = sp.GetRequiredService<ApplicationDbContext>();
+        var config = sp.GetRequiredService<IConfiguration>();
 
         try
         {
@@ -29,36 +40,245 @@ public static class DbSeeder
             throw;
         }
 
-        var admin = await db.Users.FirstOrDefaultAsync(u => u.Email == DefaultAdminEmail);
-        if (admin is null)
+        if (!config.GetValue("Seed:DemoData", false))
         {
-            admin = new User
-            {
-                Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                Email = DefaultAdminEmail,
-                FirstName = "Platform",
-                LastName = "Admin",
-                Role = UserRole.Admin,
-                CreatedAt = DateTime.UtcNow,
-                IsActive = true,
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword(DefaultAdminPassword)
-            };
-
-            db.Users.Add(admin);
-            await db.SaveChangesAsync();
-
-            logger.LogInformation(
-                "Seeded default Admin account {Email}. Change the password immediately in non-dev environments.",
-                DefaultAdminEmail);
+            logger.LogInformation("Demo seed skipped (Seed:DemoData is false).");
             return;
         }
 
-        // Migrate legacy Identity hashes to BCrypt for the bootstrap admin.
-        if (!admin.PasswordHash.StartsWith("$2", StringComparison.Ordinal))
+        await SeedDemoAsync(db, logger);
+    }
+
+    private static async Task SeedDemoAsync(ApplicationDbContext db, ILogger logger)
+    {
+        var harbor = await EnsureClinicAsync(db, HarborClinicId, "Harbor Health", "HARBOR");
+        var northside = await EnsureClinicAsync(db, NorthsideClinicId, "Northside Clinic", "NORTH");
+        await db.SaveChangesAsync();
+
+        var harborAdmin = await EnsureUserAsync(
+            db, HarborAdminId, HarborAdminEmail, "Platform", "Admin", UserRole.Admin, harbor.Id);
+        var practitioner = await EnsureUserAsync(
+            db, HarborPractitionerId, HarborPractitionerEmail, "Maya", "Chen", UserRole.Practitioner, harbor.Id);
+        var northAdmin = await EnsureUserAsync(
+            db, NorthsideAdminId, NorthsideAdminEmail, "Northside", "Admin", UserRole.Admin, northside.Id);
+        await db.SaveChangesAsync();
+
+        var elena = await EnsurePatientAsync(
+            db,
+            Guid.Parse("66666666-6666-6666-6666-666666666666"),
+            harbor.Id,
+            "Elena",
+            "Vasquez",
+            "elena.vasquez@harbor.example",
+            "+1-555-0142",
+            "O+");
+        var jonah = await EnsurePatientAsync(
+            db,
+            Guid.Parse("77777777-7777-7777-7777-777777777777"),
+            harbor.Id,
+            "Jonah",
+            "Patel",
+            "jonah.patel@harbor.example",
+            "+1-555-0177",
+            "A-");
+        var priya = await EnsurePatientAsync(
+            db,
+            Guid.Parse("88888888-8888-8888-8888-888888888888"),
+            northside.Id,
+            "Priya",
+            "Shah",
+            "priya.shah@northside.example",
+            "+1-555-0190",
+            "B+");
+        await EnsurePatientAsync(
+            db,
+            Guid.Parse("99999999-9999-9999-9999-999999999999"),
+            northside.Id,
+            "Owen",
+            "Brooks",
+            "owen.brooks@northside.example",
+            "+1-555-0114",
+            "AB+");
+
+        await EnsureAppointmentAsync(
+            db,
+            Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"),
+            harbor.Id,
+            elena.Id,
+            practitioner.Id,
+            DateTime.UtcNow.Date.AddDays(2).AddHours(15),
+            "Follow-up consult",
+            AppointmentStatus.Scheduled);
+        await EnsureAppointmentAsync(
+            db,
+            Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2"),
+            harbor.Id,
+            jonah.Id,
+            practitioner.Id,
+            DateTime.UtcNow.Date.AddDays(4).AddHours(18),
+            "New patient intake",
+            AppointmentStatus.Pending);
+        await EnsureAppointmentAsync(
+            db,
+            Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3"),
+            northside.Id,
+            priya.Id,
+            northAdmin.Id,
+            DateTime.UtcNow.Date.AddDays(3).AddHours(16),
+            "Blood pressure check",
+            AppointmentStatus.Confirmed);
+
+        await db.SaveChangesAsync();
+
+        logger.LogInformation(
+            "Demo clinics ready. Harbor admin {HarborEmail}, Northside admin {NorthsideEmail}. Password is the shared demo password.",
+            HarborAdminEmail,
+            NorthsideAdminEmail);
+
+        _ = harborAdmin;
+    }
+
+    private static async Task<Clinic> EnsureClinicAsync(
+        ApplicationDbContext db,
+        Guid id,
+        string name,
+        string code)
+    {
+        var clinic = await db.Clinics.FirstOrDefaultAsync(c => c.Id == id || c.Code == code);
+        if (clinic is null)
         {
-            admin.PasswordHash = BCrypt.Net.BCrypt.HashPassword(DefaultAdminPassword);
-            await db.SaveChangesAsync();
-            logger.LogInformation("Rehashed default Admin password with BCrypt.");
+            clinic = new Clinic
+            {
+                Id = id,
+                Name = name,
+                Code = code,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Clinics.Add(clinic);
+            return clinic;
         }
+
+        clinic.Name = name;
+        clinic.Code = code;
+        return clinic;
+    }
+
+    private static async Task<User> EnsureUserAsync(
+        ApplicationDbContext db,
+        Guid id,
+        string email,
+        string firstName,
+        string lastName,
+        UserRole role,
+        Guid clinicId)
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        var user = await db.Users
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.Email == normalized);
+
+        if (user is null)
+        {
+            user = new User
+            {
+                Id = id,
+                Email = normalized,
+                FirstName = firstName,
+                LastName = lastName,
+                Role = role,
+                ClinicId = clinicId,
+                CreatedAt = DateTime.UtcNow,
+                IsActive = true,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(DemoPassword)
+            };
+            db.Users.Add(user);
+            return user;
+        }
+
+        user.FirstName = firstName;
+        user.LastName = lastName;
+        user.Role = role;
+        user.ClinicId = clinicId;
+        user.IsActive = true;
+        if (!user.PasswordHash.StartsWith("$2", StringComparison.Ordinal))
+        {
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(DemoPassword);
+        }
+
+        return user;
+    }
+
+    private static async Task<Patient> EnsurePatientAsync(
+        ApplicationDbContext db,
+        Guid id,
+        Guid clinicId,
+        string firstName,
+        string lastName,
+        string email,
+        string phone,
+        string bloodType)
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        var patient = await db.Patients
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.Id == id || (p.ClinicId == clinicId && p.Email == normalized));
+
+        if (patient is null)
+        {
+            patient = new Patient
+            {
+                Id = id,
+                ClinicId = clinicId,
+                FirstName = firstName,
+                LastName = lastName,
+                Email = normalized,
+                PhoneNumber = phone,
+                BloodType = bloodType,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Patients.Add(patient);
+            return patient;
+        }
+
+        patient.ClinicId = clinicId;
+        patient.FirstName = firstName;
+        patient.LastName = lastName;
+        patient.Email = normalized;
+        patient.PhoneNumber = phone;
+        patient.BloodType = bloodType;
+        return patient;
+    }
+
+    private static async Task EnsureAppointmentAsync(
+        ApplicationDbContext db,
+        Guid id,
+        Guid clinicId,
+        Guid patientId,
+        Guid practitionerId,
+        DateTime scheduledAt,
+        string reason,
+        AppointmentStatus status)
+    {
+        var exists = await db.Appointments
+            .IgnoreQueryFilters()
+            .AnyAsync(a => a.Id == id);
+
+        if (exists)
+        {
+            return;
+        }
+
+        db.Appointments.Add(new Appointment
+        {
+            Id = id,
+            ClinicId = clinicId,
+            PatientId = patientId,
+            PractitionerId = practitionerId,
+            ScheduledAt = DateTime.SpecifyKind(scheduledAt, DateTimeKind.Utc),
+            DurationMinutes = 30,
+            Status = status,
+            Reason = reason,
+            CreatedAt = DateTime.UtcNow
+        });
     }
 }

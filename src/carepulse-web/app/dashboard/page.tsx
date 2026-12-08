@@ -17,7 +17,7 @@ const tiles = [
   {
     href: "/dashboard/audit-logs",
     title: "Audit Logs",
-    description: "HIPAA/PIPEDA-style trail of sensitive mutations.",
+    description: "Append-only trail of sensitive changes inside this clinic.",
     icon: ClipboardList,
   },
 ];

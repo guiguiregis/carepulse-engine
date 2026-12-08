@@ -43,6 +43,7 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<RegisterRole>("Practitioner");
+  const [clinicCode, setClinicCode] = useState("HARBOR");
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -66,6 +67,7 @@ export default function RegisterPage() {
     else if (password.length < 8) {
       next.password = "Password must be at least 8 characters.";
     }
+    if (!clinicCode.trim()) next.clinicCode = "Clinic code is required.";
     if (!role) next.role = "Select a role.";
     setFieldErrors(next);
     return Object.keys(next).length === 0;
@@ -85,6 +87,7 @@ export default function RegisterPage() {
         email: email.trim(),
         password,
         role,
+        clinicCode: clinicCode.trim().toUpperCase(),
       });
       router.replace("/dashboard/appointments");
     } catch (error) {
@@ -221,6 +224,20 @@ export default function RegisterPage() {
                 </div>
                 {fieldErrors.password ? (
                   <p className="text-xs text-rose-600">{fieldErrors.password}</p>
+                ) : null}
+              </label>
+
+              <label className="block space-y-1.5 text-sm">
+                <span className="font-medium">Clinic code</span>
+                <input
+                  value={clinicCode}
+                  onChange={(e) => setClinicCode(e.target.value.toUpperCase())}
+                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 uppercase outline-none ring-[var(--accent)] focus:ring-2"
+                  placeholder="HARBOR"
+                  autoComplete="off"
+                />
+                {fieldErrors.clinicCode ? (
+                  <p className="text-xs text-rose-600">{fieldErrors.clinicCode}</p>
                 ) : null}
               </label>
 

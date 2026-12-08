@@ -6,6 +6,8 @@ export interface AuthUser {
   email: string;
   role: string;
   fullName: string;
+  clinicId?: string;
+  clinicName?: string;
 }
 
 export interface JwtPayload {
@@ -86,6 +88,16 @@ export function emailFromJwt(payload: JwtPayload): string | undefined {
     payload.email ??
     payload["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"];
   return typeof emailClaim === "string" ? emailClaim : undefined;
+}
+
+export function clinicNameFromJwt(payload: JwtPayload): string | undefined {
+  const value = payload.clinic_name;
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+export function clinicIdFromJwt(payload: JwtPayload): string | undefined {
+  const value = payload.clinic_id;
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 export function userIdFromJwt(payload: JwtPayload): string | undefined {

@@ -18,7 +18,7 @@ Open http://localhost:3000/dashboard/appointments
 |------|---------|
 | `lib/api.ts` | Axios client + JWT + global errors |
 | `app/dashboard/layout.tsx` | Fixed sidebar + header shell |
-| `app/dashboard/appointments/page.tsx` | Appointments management (mock data) |
+| `app/dashboard/appointments/page.tsx` | Appointments management |
 
 ## Env
 

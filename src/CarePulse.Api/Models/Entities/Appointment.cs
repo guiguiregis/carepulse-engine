@@ -49,6 +49,11 @@ public class Appointment
 
     public DateTime? UpdatedAt { get; set; }
 
+    [Required]
+    public Guid ClinicId { get; set; }
+
+    public Clinic? Clinic { get; set; }
+
     /// <summary>
     /// Clinical patient record (not a platform login user).
     /// </summary>

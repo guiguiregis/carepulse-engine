@@ -55,10 +55,19 @@ public class AuditSaveChangesInterceptorTests
             .Options;
 
         await using var db = new ApplicationDbContext(options);
+        var clinicId = Guid.NewGuid();
+        db.Clinics.Add(new Clinic
+        {
+            Id = clinicId,
+            Name = "Harbor Health",
+            Code = "HARBOR",
+            CreatedAt = DateTime.UtcNow
+        });
 
         db.Users.Add(new User
         {
             Id = Guid.NewGuid(),
+            ClinicId = clinicId,
             Email = "audit@test.local",
             PasswordHash = "super-secret-hash",
             Role = UserRole.Patient,
@@ -88,10 +97,19 @@ public class AuditSaveChangesInterceptorTests
             .Options;
 
         await using var db = new ApplicationDbContext(options);
+        var clinicId = Guid.NewGuid();
+        db.Clinics.Add(new Clinic
+        {
+            Id = clinicId,
+            Name = "Harbor Health",
+            Code = "HARBOR",
+            CreatedAt = DateTime.UtcNow
+        });
 
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(),
+            ClinicId = clinicId,
             Action = "CREATE",
             EntityName = "Patient",
             EntityId = Guid.NewGuid().ToString(),
