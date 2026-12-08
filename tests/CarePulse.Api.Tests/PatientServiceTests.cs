@@ -1,4 +1,5 @@
 using CarePulse.Api.Data;
+using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Models.Dtos;
 using CarePulse.Api.Services;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,27 @@ public class PatientServiceTests
             .Options;
 
         db = new ApplicationDbContext(options);
-        return new PatientService(db);
+        var clinic = new Clinic
+        {
+            Id = Guid.NewGuid(),
+            Name = "Harbor Health",
+            Code = "HARBOR",
+            CreatedAt = DateTime.UtcNow
+        };
+        db.Clinics.Add(clinic);
+        db.SaveChanges();
+
+        return new PatientService(db, new FixedClinicUser(clinic.Id));
+    }
+
+    private sealed class FixedClinicUser : ICurrentUserService
+    {
+        public FixedClinicUser(Guid clinicId) => ClinicId = clinicId;
+
+        public Guid? UserId => null;
+        public Guid? ClinicId { get; }
+        public string? ClinicName => "Harbor Health";
+        public string? IpAddress => null;
     }
 
     [Fact]
@@ -53,11 +74,25 @@ public class PatientServiceTests
             Email = "jordan@clinic.test"
         });
 
+        var stored = await db.Patients.SingleAsync(p => p.Id == patient.Id);
+        var practitioner = new User
+        {
+            Id = Guid.NewGuid(),
+            ClinicId = stored.ClinicId,
+            Email = "doc@clinic.test",
+            PasswordHash = "hash",
+            FirstName = "Doc",
+            LastName = "Tor",
+            Role = Domain.Enums.UserRole.Practitioner,
+            CreatedAt = DateTime.UtcNow
+        };
+        db.Users.Add(practitioner);
         db.Appointments.Add(new Models.Entities.Appointment
         {
             Id = Guid.NewGuid(),
+            ClinicId = stored.ClinicId,
             PatientId = patient.Id,
-            PractitionerId = Guid.NewGuid(),
+            PractitionerId = practitioner.Id,
             ScheduledAt = DateTime.UtcNow.AddDays(1),
             DurationMinutes = 30
         });

@@ -18,11 +18,16 @@ namespace CarePulse.Api.Controllers;
 public class UsersController : ControllerBase
 {
     private readonly IUserProfileService _profileService;
+    private readonly IUserSettingsService _settingsService;
     private readonly ApplicationDbContext _db;
 
-    public UsersController(IUserProfileService profileService, ApplicationDbContext db)
+    public UsersController(
+        IUserProfileService profileService,
+        IUserSettingsService settingsService,
+        ApplicationDbContext db)
     {
         _profileService = profileService;
+        _settingsService = settingsService;
         _db = db;
     }
 
@@ -70,7 +75,34 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>
-    /// Lists active users (password hashes never projected).
+    /// Returns the authenticated user's saved workspace settings.
+    /// </summary>
+    [HttpGet("me/settings")]
+    [ProducesResponseType(typeof(UserSettingsDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<UserSettingsDto>> GetSettings(CancellationToken cancellationToken)
+    {
+        var userId = RequireUserId();
+        var settings = await _settingsService.GetAsync(userId, cancellationToken);
+        return Ok(settings);
+    }
+
+    /// <summary>
+    /// Replaces the authenticated user's workspace settings.
+    /// </summary>
+    [HttpPut("me/settings")]
+    [ProducesResponseType(typeof(UserSettingsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<UserSettingsDto>> UpdateSettings(
+        [FromBody] UserSettingsDto request,
+        CancellationToken cancellationToken)
+    {
+        var userId = RequireUserId();
+        var settings = await _settingsService.UpdateAsync(userId, request, cancellationToken);
+        return Ok(settings);
+    }
+
+    /// <summary>
+    /// Lists active users in the caller's clinic (password hashes never projected).
     /// </summary>
     [HttpGet]
     [Authorize(Roles = "Admin,Practitioner")]

@@ -47,6 +47,7 @@ services:
       Jwt__Audience: CarePulse.Clients
       Jwt__ExpirationMinutes: "60"
       Swagger__Enabled: "true"
+      Seed__DemoData: "true"
     networks:
       - carepulse-net
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   Loader2,
@@ -76,15 +77,31 @@ function Toast({
   );
 }
 
-export default function PatientsPage() {
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+export default function PatientsRoute() {
+  return (
+    <Suspense fallback={<TableSkeleton />}>
+      <PatientsPage />
+    </Suspense>
+  );
+}
+
+function PatientsPage() {
+  const params = useSearchParams();
+  const queryFromUrl = params.get("q") ?? "";
+  const [searchInput, setSearchInput] = useState(queryFromUrl);
+  const [debouncedSearch, setDebouncedSearch] = useState(queryFromUrl);
+  const [appliedQuery, setAppliedQuery] = useState(queryFromUrl);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  if (queryFromUrl !== appliedQuery) {
+    setAppliedQuery(queryFromUrl);
+    setSearchInput(queryFromUrl);
+    setDebouncedSearch(queryFromUrl);
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

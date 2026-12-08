@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Loader2, X } from "lucide-react";
 import type { CreatePatientDto, Patient } from "@/lib/types";
 
@@ -50,13 +50,17 @@ export function PatientFormModal({
   onClose,
   onSubmit,
 }: PatientFormModalProps) {
-  const [form, setForm] = useState<PatientFormValues>(emptyForm);
-
-  useEffect(() => {
+  const formKey = `${open}:${mode}:${patient?.id ?? "new"}`;
+  const [formSource, setFormSource] = useState(formKey);
+  const [form, setForm] = useState<PatientFormValues>(() =>
+    toFormValues(open && mode === "edit" ? patient : null),
+  );
+  if (formSource !== formKey) {
+    setFormSource(formKey);
     if (open) {
       setForm(toFormValues(mode === "edit" ? patient : null));
     }
-  }, [open, mode, patient]);
+  }
 
   if (!open) return null;
 

@@ -32,15 +32,18 @@ public sealed class AppointmentService : IAppointmentService
     private readonly ApplicationDbContext _db;
     private readonly ILogger<AppointmentService> _logger;
     private readonly INotificationService _notifications;
+    private readonly ICurrentUserService? _currentUser;
 
     public AppointmentService(
         ApplicationDbContext db,
         ILogger<AppointmentService> logger,
-        INotificationService notifications)
+        INotificationService notifications,
+        ICurrentUserService? currentUser = null)
     {
         _db = db;
         _logger = logger;
         _notifications = notifications;
+        _currentUser = currentUser;
     }
 
     public async Task<AppointmentDto> CreateAsync(
@@ -58,10 +61,10 @@ public sealed class AppointmentService : IAppointmentService
                 "Status must be Pending, Scheduled, or Cancelled when creating an appointment.");
         }
 
-        var patientExists = await _db.Patients
-            .AnyAsync(p => p.Id == request.PatientId, cancellationToken);
+        var patient = await _db.Patients
+            .FirstOrDefaultAsync(p => p.Id == request.PatientId, cancellationToken);
 
-        if (!patientExists)
+        if (patient is null)
         {
             throw new KeyNotFoundException("Patient not found.");
         }
@@ -73,6 +76,19 @@ public sealed class AppointmentService : IAppointmentService
         if (practitioner.Role != UserRole.Practitioner && practitioner.Role != UserRole.Admin)
         {
             throw new ArgumentException("PractitionerId must reference a Practitioner (or Admin) user.");
+        }
+
+        if (_currentUser?.ClinicId is Guid clinicId)
+        {
+            if (patient.ClinicId != clinicId)
+            {
+                throw new KeyNotFoundException("Patient not found.");
+            }
+
+            if (practitioner.ClinicId != clinicId)
+            {
+                throw new KeyNotFoundException("Practitioner not found or inactive.");
+            }
         }
 
         var startsAt = DateTime.SpecifyKind(request.AppointmentDate, DateTimeKind.Utc);
@@ -91,6 +107,7 @@ public sealed class AppointmentService : IAppointmentService
         var appointment = new Appointment
         {
             Id = Guid.NewGuid(),
+            ClinicId = _currentUser?.ClinicId ?? patient.ClinicId,
             PatientId = request.PatientId,
             PractitionerId = request.PractitionerId,
             ScheduledAt = startsAt,

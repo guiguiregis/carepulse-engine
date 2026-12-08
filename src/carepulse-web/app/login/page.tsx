@@ -97,7 +97,7 @@ function LoginForm() {
             </div>
 
             <p className="text-xs text-teal-100/45">
-              HIPAA / PIPEDA-oriented controls · Role-based access
+              Clinic-isolated records · Role-based access · Audit trail
             </p>
           </section>
 
@@ -117,8 +117,9 @@ function LoginForm() {
               Sign in
             </h2>
             <p className="mt-2 text-sm text-[var(--ink-muted)]">
-              Use your CarePulse Engine credentials to access the clinical
-              dashboard.
+              Demo data is fake. Harbor Health uses admin@carepulse.local.
+              Northside Clinic uses north.admin@carepulse.local. Shared password:
+              ChangeMe_Admin!234
             </p>
 
             <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>

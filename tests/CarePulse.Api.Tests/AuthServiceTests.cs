@@ -1,5 +1,6 @@
 using CarePulse.Api.Configuration;
 using CarePulse.Api.Data;
+using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Domain.Enums;
 using CarePulse.Api.Models.Dtos;
 using CarePulse.Api.Services;
@@ -28,7 +29,16 @@ public class AuthServiceTests
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        return new ApplicationDbContext(options);
+        var db = new ApplicationDbContext(options);
+        db.Clinics.Add(new Clinic
+        {
+            Id = Guid.NewGuid(),
+            Name = "Harbor Health",
+            Code = "HARBOR",
+            CreatedAt = DateTime.UtcNow
+        });
+        db.SaveChanges();
+        return db;
     }
 
     [Fact]
@@ -43,13 +53,15 @@ public class AuthServiceTests
             Password = "SecurePass!234",
             FirstName = "Pat",
             LastName = "IENT",
-            Role = UserRole.Patient
+            Role = UserRole.Patient,
+            ClinicCode = "HARBOR"
         });
 
         Assert.False(string.IsNullOrWhiteSpace(response.Token));
         Assert.Equal("patient@test.local", response.Email);
         Assert.Equal("Patient", response.Role);
         Assert.Equal("Pat IENT", response.FullName);
+        Assert.Equal("Harbor Health", response.ClinicName);
 
         var stored = await db.Users.SingleAsync();
         Assert.StartsWith("$2", stored.PasswordHash);
@@ -68,7 +80,8 @@ public class AuthServiceTests
             Password = "SecurePass!234",
             FirstName = "Doc",
             LastName = "TOR",
-            Role = UserRole.Practitioner
+            Role = UserRole.Practitioner,
+            ClinicCode = "HARBOR"
         });
 
         var response = await sut.LoginAsync(new LoginDto

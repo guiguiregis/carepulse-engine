@@ -1,152 +1,97 @@
-# CarePulse Engine API
+# CarePulse Engine
 
-High-security, multi-tenant healthcare workflow backend built with **.NET 8**, **EF Core 8**, **PostgreSQL**, and **JWT RBAC**. Scaffolded as a modular monolith with Clean Architecture-style layering, automatic audit logging, and conflict-free appointment scheduling.
+Multi-clinic scheduling API and dashboard for a small practice. Staff sign in with a JWT, see only their clinic's patients and appointments, and every sensitive change is written to an append-only audit log.
 
-## Solution layout
+This is a portfolio project with fake demo data. It is not a HIPAA certification, a PIPEDA certification, or a system you should use for real patient records.
 
+## Live demo
+
+Deployed from [`render.yaml`](render.yaml) when a Render account is connected. Until that deploy exists, run it locally with the commands below.
+
+| Surface | URL |
+| --- | --- |
+| Web | http://localhost:3000 |
+| API | http://localhost:8080 |
+| Swagger | http://localhost:8080/swagger |
+| Health | http://localhost:8080/health |
+| Postgres | `localhost:15432` |
+
+Demo password for every seeded account: `ChangeMe_Admin!234`
+
+| Clinic | Code | Admin |
+| --- | --- | --- |
+| Harbor Health | `HARBOR` | `admin@carepulse.local` |
+| Northside Clinic | `NORTH` | `north.admin@carepulse.local` |
+
+Harbor also has practitioner `maya.chen@carepulse.local`. Sign in as each admin and confirm the other clinic's patients are absent.
+
+## What to look at
+
+- Clinic isolation is a `clinic_id` claim on the JWT plus EF Core global query filters in `ApplicationDbContext`. Login is the one query that intentionally ignores those filters.
+- Registration requires a clinic code. Admin accounts cannot be self-registered.
+- Appointment booking rejects overlapping active visits for the same practitioner with HTTP 409.
+- `AuditSaveChangesInterceptor` appends audit rows for user, patient, and appointment changes and redacts password hashes.
+- Workspace settings are stored per user. The header search calls `GET /api/search` and stays inside the caller's clinic.
+
+```mermaid
+flowchart LR
+  login[Login] --> jwt[JWT with clinic_id]
+  jwt --> api[API request]
+  api --> filter[EF clinic filter]
+  filter --> rows[Only that clinic]
 ```
-CarePulse.sln
-├── src/CarePulse.Api/
-│   ├── Controllers/          # Auth, Appointments, AuditLogs
-│   ├── Data/                 # DbContext, Migrations, Audit interceptor
-│   ├── Models/               # Entities, DTOs, Enums
-│   ├── Services/             # Business logic + interfaces
-│   ├── Middlewares/          # Global exception + audit context
-│   ├── Configuration/        # JwtSettings
-│   └── Program.cs            # DI, JWT, Swagger, pipeline
-└── tests/CarePulse.Api.Tests/  # xUnit + Moq
-```
 
-## Frontend (Next.js dashboard)
+## Run locally
 
-```bash
-cd carepulse-web
-npm run dev
-```
-
-Dashboard: http://localhost:3000/dashboard/appointments  
-Axios client targets `http://localhost:5050/api` (see `carepulse-web/.env.local`).
-
-## Quick start (Docker)
-
-Requires Docker Desktop / Docker Compose.
+Docker Desktop:
 
 ```bash
 docker compose up --build
 ```
 
-| Service | URL |
-|---------|-----|
-| API     | http://localhost:8080 |
-| Swagger | http://localhost:8080/swagger |
-| Health  | http://localhost:8080/health |
-| Postgres| `localhost:15432` from host / `db:5432` inside Docker |
-
-Default seeded admin (change immediately outside local dev):
-
-- Email: `admin@carepulse.local`
-- Password: `ChangeMe_Admin!234`
-
-## Local development (.NET 8 SDK)
+The API container listens on port 8080. `dotnet run` uses the launch profile on port 5050 and expects Postgres from Compose on port 15432:
 
 ```bash
-# Start CarePulse Postgres only (published on localhost:15432)
 docker compose up db -d
-
-dotnet restore CarePulse.sln
-dotnet run --project src/CarePulse.Api
 dotnet test CarePulse.sln
+dotnet run --project src/CarePulse.Api
 ```
 
-API listens on `http://localhost:5080` (see `launchSettings.json`).  
-Development connection string targets `localhost:15432` (Compose DB), not your system Postgres on `5432`.
+Web, if you are not using the Compose web container:
 
-## Key endpoints
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| POST | `/api/auth/register` | Anonymous | Register Patient / Practitioner |
-| POST | `/api/auth/login` | Anonymous | Issue JWT |
-| POST | `/api/appointments` | Admin, Practitioner | Create appointment (overlap-checked) |
-| GET | `/api/appointments/{id}` | Authenticated | Get appointment |
-| GET | `/api/appointments/practitioner/{id}` | Admin, Practitioner | List by practitioner |
-| PATCH | `/api/appointments/{id}` | Admin, Practitioner | Update status / notes |
-| GET | `/api/audit-logs` | Admin | Recent compliance audit entries |
-
-### Example: book an appointment
-
-```http
-POST /api/appointments
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{
-  "patientId": "<guid>",
-  "practitionerId": "<guid>",
-  "scheduledAt": "2026-08-01T14:00:00Z",
-  "durationMinutes": 30,
-  "notes": "Follow-up visit"
-}
+```bash
+cd src/carepulse-web
+npm install
+npm run dev
 ```
 
-Overlapping active appointments for the same practitioner return **409 Conflict**.
+Set `NEXT_PUBLIC_API_URL` to `http://localhost:8080/api` for Compose, or `http://localhost:5050/api` for `dotnet run`.
 
-## Architecture notes
+Demo seeding runs when `Seed:DemoData` is true (`appsettings.Development.json` and `Seed__DemoData` in Compose). Tests turn it off and use their own database.
 
-- **Audit trail**: `AuditSaveChangesInterceptor` records Created / Updated / Deleted rows for `User` and `Appointment` into `audit_logs`, capturing actor user id + client IP. Password hashes are redacted.
-- **Conflict-free scheduling**: `AppointmentService` rejects overlapping windows for statuses Scheduled / Confirmed / InProgress.
-- **JWT RBAC**: Roles `Admin`, `Practitioner`, `Patient` are embedded as `ClaimTypes.Role` and enforced via `[Authorize(Roles = ...)]` and named policies.
-- **Secrets**: Override `Jwt__Secret` and DB credentials via environment variables in every non-dev environment.
+## Deploy
 
-## Configuration
+The blueprint creates Postgres, the API image, and the web image. Secrets stay in Render, not in git. `render blueprint launch` reads [`render.yaml`](render.yaml) and sets:
 
-| Key | Purpose |
-|-----|---------|
-| `ConnectionStrings:DefaultConnection` | PostgreSQL connection |
-| `Jwt:Secret` | HS256 signing key (≥ 32 chars) |
-| `Jwt:Issuer` / `Jwt:Audience` | Token validation |
-| `Jwt:ExpirationMinutes` | Access token lifetime |
-| `Swagger:Enabled` | Toggle OpenAPI UI |
+| Variable | Where | Value |
+| --- | --- | --- |
+| `ConnectionStrings__DefaultConnection` | API | Render Postgres connection string |
+| `Jwt__SecretKey` | API | generated by Render |
+| `Jwt__Issuer` / `Jwt__Audience` / `Jwt__ExpirationMinutes` | API | `CarePulse.Engine` / `CarePulse.Clients` / `60` |
+| `Seed__DemoData` | API | `true` |
+| `Swagger__Enabled` | API | `true` |
+| `Cors__AllowedOrigins__0` | API | `https://carepulse-web.onrender.com` |
+| `Cors__AllowedOrigins__1` | API | `http://localhost:3000` |
+| `ASPNETCORE_URLS` / `PORT` | API | `http://+:8080` / `8080` |
+| `NEXT_PUBLIC_API_URL` | web, build arg | `https://carepulse-api.onrender.com/api` |
+| `PORT` | web | `3000` |
 
-# 🩺 CarePulse Engine — Production-Grade HealthTech SaaS Platform
+```bash
+render blueprint launch
+```
 
-[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat&logo=dotnet)](https://dotnet.microsoft.com/)
-[![Next.js 14](https://img.shields.io/badge/Next.js-14.2-000000?style=flat&logo=next.js)](https://nextjs.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat&logo=postgresql)](https://www.postgresql.org/)
-[![HIPAA Compliant Design](https://img.shields.io/badge/Compliance-HIPAA%2FPIPEDA-green?style=flat)](#-hipaa--pipeda-compliance--audit-trail)
+If Render assigns a hostname other than `carepulse-web.onrender.com` or `carepulse-api.onrender.com`, set `Cors__AllowedOrigins__0` and `NEXT_PUBLIC_API_URL` to those hosts and redeploy the web service so the browser bundle points at the API.
 
-**CarePulse Engine** is a full-stack, enterprise-grade digital health engine designed for clinical practice management, patient onboarding, and secure medical scheduling. Built with performance, security, and medical data compliance at its core.
+## Tests
 
----
-
-## 🏛️ System Architecture
-
-The application follows **Clean Architecture** principles on the backend and modern **Server/Client Component patterns** on the frontend.
-
-```mermaid
-graph TD
-    subgraph Client ["Frontend (Next.js 14 - App Router)"]
-        UI[UI Components / Tailwind CSS]
-        State[TanStack Query v5 / Axios Interceptors]
-        AuthGuard[Protected Route Guards & JWT Context]
-    end
-
-    subgraph API ["Backend API (.NET 8 - Clean Architecture)"]
-        Controllers[REST Controllers / RBAC]
-        Services[Application Services & DTOs]
-        Interceptor[EF Core Immutable Audit Interceptor]
-        DbContext[ApplicationDbContext]
-    end
-
-    subgraph Infrastructure ["Data & Security"]
-        Postgres[(PostgreSQL DB)]
-        JWT[JWT Bearer Auth & BCrypt Hashing]
-    end
-
-    UI --> State
-    State -->|HTTPS / Bearer Token| Controllers
-    Controllers --> AuthGuard
-    Controllers --> Services
-    Services --> Interceptor
-    Interceptor --> DbContext
-    DbContext --> Postgres
+`dotnet test CarePulse.sln` runs the unit tests and the Postgres integration tests (Testcontainers). The API image build runs the unit tests only, because that build does not have a Docker socket for Testcontainers. GitHub Actions runs the full suite plus `npm run lint` and `npm run build`.

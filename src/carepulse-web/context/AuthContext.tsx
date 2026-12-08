@@ -11,6 +11,8 @@ import {
 import { loginRequest, registerRequest } from "@/lib/api";
 import {
   clearSession,
+  clinicIdFromJwt,
+  clinicNameFromJwt,
   decodeJwt,
   emailFromJwt,
   isTokenExpired,
@@ -36,7 +38,13 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function toAuthUser(
-  response: { email: string; role: string; fullName: string },
+  response: {
+    email: string;
+    role: string;
+    fullName: string;
+    clinicId?: string;
+    clinicName?: string;
+  },
   token: string,
 ): AuthUser {
   const payload = decodeJwt(token);
@@ -44,6 +52,8 @@ function toAuthUser(
     email: response.email || emailFromJwt(payload ?? {}) || "",
     role: response.role || roleFromJwt(payload ?? {}) || "Patient",
     fullName: response.fullName || response.email,
+    clinicId: response.clinicId || clinicIdFromJwt(payload ?? {}),
+    clinicName: response.clinicName || clinicNameFromJwt(payload ?? {}),
   };
 }
 
@@ -71,13 +81,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: emailFromJwt(payload ?? {}) ?? "",
         role: roleFromJwt(payload ?? {}) ?? "Patient",
         fullName: emailFromJwt(payload ?? {}) ?? "CarePulse User",
+        clinicId: clinicIdFromJwt(payload ?? {}),
+        clinicName: clinicNameFromJwt(payload ?? {}),
       },
     );
     setIsLoading(false);
   }, []);
 
   useEffect(() => {
-    hydrate();
+    const frame = window.requestAnimationFrame(() => hydrate());
 
     const onUnauthorized = () => {
       setToken(null);
@@ -85,7 +97,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     window.addEventListener("carepulse:unauthorized", onUnauthorized);
-    return () => window.removeEventListener("carepulse:unauthorized", onUnauthorized);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("carepulse:unauthorized", onUnauthorized);
+    };
   }, [hydrate]);
 
   const login = useCallback(async (credentials: LoginCredentials) => {

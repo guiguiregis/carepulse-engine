@@ -14,6 +14,21 @@
   --table-head: #f1f6f7;
 }
 
+:root[data-theme="dark"] {
+  --background: #0e171b;
+  --surface: #132026;
+  --ink: #e7f1f4;
+  --ink-muted: #9aafb6;
+  --line: #274049;
+  --accent-soft: #1a3f39;
+  --accent-ink: #d8f1ec;
+  --table-head: #173038;
+}
+
+:root[data-theme="dark"] .bg-white {
+  background-color: #173038;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--ink);

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using CarePulse.Api.Configuration;
 using CarePulse.Api.Data;
 
 namespace CarePulse.Api.Services;
@@ -26,6 +27,22 @@ public sealed class CurrentUserService : ICurrentUserService
             return Guid.TryParse(userIdClaim, out var userId) ? userId : null;
         }
     }
+
+    public Guid? ClinicId
+    {
+        get
+        {
+            var claim = _httpContextAccessor.HttpContext?.User?
+                .FindFirstValue(CarePulseClaims.ClinicId);
+
+            return Guid.TryParse(claim, out var clinicId) && clinicId != Guid.Empty
+                ? clinicId
+                : null;
+        }
+    }
+
+    public string? ClinicName =>
+        _httpContextAccessor.HttpContext?.User?.FindFirstValue(CarePulseClaims.ClinicName);
 
     public string? IpAddress
     {

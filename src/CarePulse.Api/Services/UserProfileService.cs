@@ -39,9 +39,9 @@ public sealed class UserProfileService : IUserProfileService
         }
 
         var email = request.Email.Trim().ToLowerInvariant();
-        var emailTaken = await _db.Users.AnyAsync(
-            u => u.Email == email && u.Id != userId,
-            cancellationToken);
+        var emailTaken = await _db.Users
+            .IgnoreQueryFilters()
+            .AnyAsync(u => u.Email == email && u.Id != userId, cancellationToken);
 
         if (emailTaken)
         {

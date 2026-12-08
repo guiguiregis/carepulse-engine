@@ -41,5 +41,10 @@ public class User
     /// </summary>
     public bool IsActive { get; set; } = true;
 
+    [Required]
+    public Guid ClinicId { get; set; }
+
+    public Clinic? Clinic { get; set; }
+
     public ICollection<Appointment> PractitionerAppointments { get; set; } = new List<Appointment>();
 }

@@ -12,10 +12,12 @@ namespace CarePulse.Api.Services;
 public sealed class PatientService : IPatientService
 {
     private readonly ApplicationDbContext _db;
+    private readonly ICurrentUserService? _currentUser;
 
-    public PatientService(ApplicationDbContext db)
+    public PatientService(ApplicationDbContext db, ICurrentUserService? currentUser = null)
     {
         _db = db;
+        _currentUser = currentUser;
     }
 
     public async Task<IReadOnlyList<PatientDto>> GetAllAsync(
@@ -61,12 +63,13 @@ public sealed class PatientService : IPatientService
         var exists = await _db.Patients.AnyAsync(p => p.Email == email, cancellationToken);
         if (exists)
         {
-            throw new InvalidOperationException("A patient with this email already exists.");
+            throw new InvalidOperationException("A patient with this email already exists in this clinic.");
         }
 
         var patient = new Patient
         {
             Id = Guid.NewGuid(),
+            ClinicId = RequireClinicId(),
             FirstName = request.FirstName.Trim(),
             LastName = request.LastName.Trim(),
             Email = email,
@@ -101,7 +104,7 @@ public sealed class PatientService : IPatientService
 
         if (emailTaken)
         {
-            throw new InvalidOperationException("A patient with this email already exists.");
+            throw new InvalidOperationException("A patient with this email already exists in this clinic.");
         }
 
         patient.FirstName = request.FirstName.Trim();
@@ -136,6 +139,21 @@ public sealed class PatientService : IPatientService
         _db.Patients.Remove(patient);
         await _db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    private Guid RequireClinicId()
+    {
+        if (_currentUser?.ClinicId is Guid clinicId && clinicId != Guid.Empty)
+        {
+            return clinicId;
+        }
+
+        if (_currentUser is null)
+        {
+            return Guid.Empty;
+        }
+
+        throw new UnauthorizedAccessException("Clinic context is missing from the token.");
     }
 
     private static string? NormalizeOptional(string? value) =>

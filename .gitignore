@@ -29,6 +29,10 @@ secrets.json
 *.log
 logs/
 
+# Local agent instructions
+src/carepulse-web/AGENTS.md
+src/carepulse-web/CLAUDE.md
+
 # NuGet
 *.nupkg
 **/packages/

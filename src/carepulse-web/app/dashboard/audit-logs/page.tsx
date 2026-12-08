@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ChevronLeft,
@@ -51,15 +52,9 @@ function TableSkeleton() {
 }
 
 function LocalTimestamp({ iso }: { iso: string }) {
-  const [label, setLabel] = useState(() => formatLocalTimestamp(iso));
-
-  useEffect(() => {
-    setLabel(formatLocalTimestamp(iso));
-  }, [iso]);
-
   return (
     <time dateTime={iso} suppressHydrationWarning>
-      {label}
+      {formatLocalTimestamp(iso)}
     </time>
   );
 }
@@ -76,10 +71,26 @@ function matchesSearch(log: AuditLog, term: string) {
   return email.includes(term) || entity.includes(term);
 }
 
-export default function AuditLogsPage() {
+export default function AuditLogsRoute() {
+  return (
+    <Suspense fallback={<TableSkeleton />}>
+      <AuditLogsPage />
+    </Suspense>
+  );
+}
+
+function AuditLogsPage() {
+  const params = useSearchParams();
+  const queryFromUrl = params.get("q") ?? "";
   const [page, setPage] = useState(1);
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [searchInput, setSearchInput] = useState(queryFromUrl);
+  const [debouncedSearch, setDebouncedSearch] = useState(queryFromUrl);
+  const [appliedQuery, setAppliedQuery] = useState(queryFromUrl);
+  if (queryFromUrl !== appliedQuery) {
+    setAppliedQuery(queryFromUrl);
+    setSearchInput(queryFromUrl);
+    setDebouncedSearch(queryFromUrl);
+  }
   const pageSize = 100;
 
   useEffect(() => {
@@ -113,7 +124,7 @@ export default function AuditLogsPage() {
         <div className="min-w-0 space-y-3">
           <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-teal-50 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-teal-900 ring-1 ring-inset ring-teal-200 sm:text-xs">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">HIPAA / PIPEDA Compliant Audit Log</span>
+            <span className="truncate">Clinic audit log</span>
           </div>
           <div>
             <h1 className="font-[family-name:var(--font-display)] text-2xl tracking-tight text-[var(--ink)] sm:text-3xl">

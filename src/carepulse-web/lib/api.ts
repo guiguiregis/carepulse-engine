@@ -20,7 +20,9 @@ import type {
   UpdatePatientDto,
   UpdateProfileDto,
   UserProfile,
+  UserSettings,
   UserSummary,
+  SearchResults,
 } from "@/lib/types";
 
 export interface ApiErrorPayload {
@@ -164,6 +166,25 @@ export async function markNotificationRead(
 
 export async function markAllNotificationsRead(): Promise<void> {
   await api.put("/notifications/read-all");
+}
+
+export async function getUserSettings(): Promise<UserSettings> {
+  const { data } = await api.get<UserSettings>("/users/me/settings");
+  return data;
+}
+
+export async function updateUserSettings(
+  payload: UserSettings,
+): Promise<UserSettings> {
+  const { data } = await api.put<UserSettings>("/users/me/settings", payload);
+  return data;
+}
+
+export async function searchClinic(query: string): Promise<SearchResults> {
+  const { data } = await api.get<SearchResults>("/search", {
+    params: { q: query },
+  });
+  return data;
 }
 
 /** Normalize Axios / unknown errors for UI consumers. */

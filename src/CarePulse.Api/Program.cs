@@ -41,6 +41,7 @@ if (string.IsNullOrWhiteSpace(jwtSettings.SecretKey) || jwtSettings.SecretKey.Le
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+connectionString = NormalizePostgresConnectionString(connectionString);
 
 // ---------------------------------------------------------------------------
 // Data access + audit interceptor
@@ -70,6 +71,8 @@ builder.Services.AddScoped<IPatientService, PatientService>();
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 builder.Services.AddScoped<IUserProfileService, UserProfileService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
+builder.Services.AddScoped<ISearchService, SearchService>();
 
 // ---------------------------------------------------------------------------
 // JWT Bearer authentication + RBAC
@@ -140,7 +143,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "CarePulse Engine API",
         Version = "v1",
-        Description = "High-security multi-tenant healthcare workflow API with JWT RBAC and auditing."
+        Description = "Multi-clinic healthcare workflow API with JWT RBAC, clinic isolation, and an audit trail."
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -229,6 +232,27 @@ static async Task InitializeDatabaseWithRetryAsync(IServiceProvider services, IL
             await Task.Delay(TimeSpan.FromSeconds(3));
         }
     }
+}
+
+static string NormalizePostgresConnectionString(string value)
+{
+    if (!value.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+        && !value.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        return value;
+    }
+
+    var uri = new Uri(value);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var username = Uri.UnescapeDataString(userInfo[0]);
+    var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty;
+    var database = uri.AbsolutePath.Trim('/');
+    var ssl = uri.Query.Contains("sslmode=require", StringComparison.OrdinalIgnoreCase)
+        ? "Require"
+        : "Prefer";
+
+    return
+        $"Host={uri.Host};Port={(uri.Port > 0 ? uri.Port : 5432)};Database={database};Username={username};Password={password};SSL Mode={ssl};Trust Server Certificate=true";
 }
 
 /// <summary>

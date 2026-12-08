@@ -116,6 +116,8 @@ export interface AuthResponse {
   email: string;
   role: string;
   fullName: string;
+  clinicId: string;
+  clinicName: string;
 }
 
 export interface LoginCredentials {
@@ -131,6 +133,7 @@ export interface RegisterData {
   firstName: string;
   lastName: string;
   role: RegisterRole;
+  clinicCode: string;
 }
 
 export interface UserProfile {
@@ -177,5 +180,28 @@ export interface GeneralSettings {
 
 export interface SecuritySettings {
   sessionTimeoutMinutes: number;
-  acknowledgeHipaaRetention: boolean;
+  acknowledgeAuditRetention: boolean;
+}
+
+export interface UserSettings {
+  theme: GeneralSettings["theme"];
+  language: GeneralSettings["language"];
+  emailAppointments: boolean;
+  emailAuditAlerts: boolean;
+  sessionTimeoutMinutes: number;
+  acknowledgeAuditRetention: boolean;
+}
+
+export interface SearchHit {
+  id: string;
+  title: string;
+  subtitle: string;
+  kind: string;
+  href: string;
+}
+
+export interface SearchResults {
+  patients: SearchHit[];
+  appointments: SearchHit[];
+  auditLogs: SearchHit[];
 }

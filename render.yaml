@@ -1,0 +1,54 @@
+databases:
+  - name: carepulse-db
+    databaseName: carepulse
+    user: carepulse
+    plan: free
+
+services:
+  - type: web
+    name: carepulse-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:8080
+      - key: PORT
+        value: "8080"
+      - key: ConnectionStrings__DefaultConnection
+        fromDatabase:
+          name: carepulse-db
+          property: connectionString
+      - key: Jwt__SecretKey
+        generateValue: true
+      - key: Jwt__Issuer
+        value: CarePulse.Engine
+      - key: Jwt__Audience
+        value: CarePulse.Clients
+      - key: Jwt__ExpirationMinutes
+        value: "60"
+      - key: Swagger__Enabled
+        value: "true"
+      - key: Seed__DemoData
+        value: "true"
+      - key: Cors__AllowedOrigins__0
+        value: https://carepulse-web.onrender.com
+      - key: Cors__AllowedOrigins__1
+        value: http://localhost:3000
+
+  - type: web
+    name: carepulse-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./src/carepulse-web/Dockerfile
+    dockerContext: ./src/carepulse-web
+    envVars:
+      - key: PORT
+        value: "3000"
+      # Render forwards this to the image build as a Docker ARG.
+      - key: NEXT_PUBLIC_API_URL
+        value: https://carepulse-api.onrender.com/api

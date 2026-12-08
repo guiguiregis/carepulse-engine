@@ -12,14 +12,15 @@ import {
   Loader2,
   LogOut,
   Menu,
-  Search,
   Settings,
   UserRound,
   Users,
   X,
 } from "lucide-react";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { GlobalSearch } from "@/components/search/GlobalSearch";
 import { useAuth } from "@/context/AuthContext";
+import { ThemeSync } from "@/hooks/useUserSettings";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -94,7 +95,7 @@ function SidebarNav({
   );
 }
 
-function BrandMark() {
+function BrandMark({ clinicName }: { clinicName?: string }) {
   return (
     <div className="flex items-center gap-3 px-5 py-5 lg:py-6">
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-lg shadow-teal-950/40">
@@ -104,8 +105,8 @@ function BrandMark() {
         <p className="font-[family-name:var(--font-display)] text-lg leading-none tracking-tight text-white">
           CarePulse
         </p>
-        <p className="mt-1 text-[11px] uppercase tracking-[0.18em] text-teal-100/55">
-          Engine
+        <p className="mt-1 truncate text-[11px] uppercase tracking-[0.18em] text-teal-100/55">
+          {clinicName || "Engine"}
         </p>
       </div>
     </div>
@@ -121,16 +122,17 @@ export default function DashboardLayout({
   const router = useRouter();
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [navPath, setNavPath] = useState(pathname);
+  if (navPath !== pathname) {
+    setNavPath(pathname);
+    setMobileNavOpen(false);
+  }
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     }
   }, [isAuthenticated, isLoading, pathname, router]);
-
-  useEffect(() => {
-    setMobileNavOpen(false);
-  }, [pathname]);
 
   useEffect(() => {
     if (!mobileNavOpen) return;
@@ -167,9 +169,10 @@ export default function DashboardLayout({
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--ink)]">
+      <ThemeSync />
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/10 bg-[var(--sidebar)] text-[var(--sidebar-ink)] lg:flex">
-        <BrandMark />
+        <BrandMark clinicName={user.clinicName} />
         <SidebarNav pathname={pathname} />
         <div className="border-t border-white/10 px-5 py-4">
           <button
@@ -199,7 +202,7 @@ export default function DashboardLayout({
             aria-label="Main navigation"
           >
             <div className="flex items-center justify-between gap-2 pr-3">
-              <BrandMark />
+              <BrandMark clinicName={user.clinicName} />
               <button
                 type="button"
                 aria-label="Close menu"
@@ -241,17 +244,12 @@ export default function DashboardLayout({
             </button>
 
             <div className="min-w-0 flex-1">
-              <p className="truncate font-[family-name:var(--font-display)] text-base tracking-tight text-[var(--ink)] lg:hidden">
-                CarePulse
+              <p className="truncate font-[family-name:var(--font-display)] text-base tracking-tight text-[var(--ink)] md:hidden">
+                {user.clinicName || "CarePulse"}
               </p>
-              <label className="relative hidden min-w-0 md:block">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
-                <input
-                  type="search"
-                  placeholder="Search patients, appointments, audit events…"
-                  className="min-h-[44px] w-full max-w-xl rounded-xl border border-[var(--line)] bg-white py-2.5 pl-9 pr-3 text-sm text-[var(--ink)] outline-none ring-[var(--accent)] placeholder:text-slate-400 focus:ring-2"
-                />
-              </label>
+              <div className="hidden min-w-0 md:block">
+                <GlobalSearch />
+              </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">

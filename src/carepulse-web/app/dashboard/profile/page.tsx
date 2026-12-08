@@ -65,13 +65,13 @@ export default function ProfilePage() {
   const [toast, setToast] = useState<{ tone: ToastTone; message: string } | null>(
     null,
   );
-
-  useEffect(() => {
-    if (!profile) return;
+  const [loadedProfileId, setLoadedProfileId] = useState<string | null>(null);
+  if (profile && profile.id !== loadedProfileId) {
+    setLoadedProfileId(profile.id);
     setFirstName(profile.firstName);
     setLastName(profile.lastName);
     setEmail(profile.email);
-  }, [profile]);
+  }
 
   useEffect(() => {
     if (!toast) return;
