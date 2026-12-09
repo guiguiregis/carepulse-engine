@@ -2,16 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { clinicCacheKey, shouldClearClinicCache } from "@/lib/session-cache";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 
 function SessionCacheReset() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const clinicKey = user?.clinicId ?? "signed-out";
+  const clinicKey = clinicCacheKey(user?.clinicId);
   const previous = useRef(clinicKey);
 
   useEffect(() => {
-    if (previous.current === clinicKey) return;
+    if (!shouldClearClinicCache(previous.current, clinicKey)) return;
     previous.current = clinicKey;
     queryClient.clear();
   }, [clinicKey, queryClient]);

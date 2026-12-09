@@ -115,7 +115,7 @@ public static class DbSeeder
             harbor.Id,
             jonah.Id,
             practitioner.Id,
-            DateTime.UtcNow.Date.AddDays(4).AddHours(18),
+            DateTime.UtcNow.Date.AddDays(6).AddHours(15),
             "New patient intake",
             AppointmentStatus.Pending);
         await EnsureAppointmentAsync(
@@ -127,6 +127,16 @@ public static class DbSeeder
             DateTime.UtcNow.Date.AddDays(3).AddHours(16),
             "Blood pressure check",
             AppointmentStatus.Confirmed);
+
+        await EnsureScheduleAsync(db, harborAdmin.Id);
+        await EnsureScheduleAsync(db, practitioner.Id);
+        await EnsureScheduleAsync(db, northAdmin.Id);
+
+        var overlapChecks = await db.Appointments
+            .IgnoreQueryFilters()
+            .Where(a => a.Reason == "Overlap check")
+            .ToListAsync();
+        db.Appointments.RemoveRange(overlapChecks);
 
         await db.SaveChangesAsync();
 
@@ -259,12 +269,14 @@ public static class DbSeeder
         string reason,
         AppointmentStatus status)
     {
-        var exists = await db.Appointments
+        var existing = await db.Appointments
             .IgnoreQueryFilters()
-            .AnyAsync(a => a.Id == id);
+            .FirstOrDefaultAsync(a => a.Id == id);
 
-        if (exists)
+        if (existing is not null)
         {
+            existing.ScheduledAt = DateTime.SpecifyKind(scheduledAt, DateTimeKind.Utc);
+            existing.DurationMinutes = 30;
             return;
         }
 
@@ -280,5 +292,27 @@ public static class DbSeeder
             Reason = reason,
             CreatedAt = DateTime.UtcNow
         });
+    }
+
+    private static async Task EnsureScheduleAsync(ApplicationDbContext db, Guid practitionerId)
+    {
+        var schedule = await db.PractitionerSchedules
+            .FirstOrDefaultAsync(s => s.PractitionerId == practitionerId);
+
+        if (schedule is null)
+        {
+            db.PractitionerSchedules.Add(new PractitionerSchedule
+            {
+                PractitionerId = practitionerId,
+                StartTime = new TimeOnly(8, 0),
+                EndTime = new TimeOnly(19, 0),
+                Weekdays = "Monday,Tuesday,Wednesday,Thursday,Friday"
+            });
+            return;
+        }
+
+        schedule.StartTime = new TimeOnly(8, 0);
+        schedule.EndTime = new TimeOnly(19, 0);
+        schedule.Weekdays = "Monday,Tuesday,Wednesday,Thursday,Friday";
     }
 }

@@ -43,11 +43,13 @@ public class AppointmentsController : ControllerBase
     /// </summary>
     [HttpGet]
     [Authorize(Roles = "Admin,Practitioner")]
-    [ProducesResponseType(typeof(IReadOnlyList<AppointmentDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<AppointmentDto>>> GetAll(
-        CancellationToken cancellationToken)
+    [ProducesResponseType(typeof(PagedResult<AppointmentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<AppointmentDto>>> GetAll(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        CancellationToken cancellationToken = default)
     {
-        var appointments = await _appointmentService.GetAllAsync(cancellationToken);
+        var appointments = await _appointmentService.GetAllAsync(page, pageSize, cancellationToken);
         return Ok(appointments);
     }
 

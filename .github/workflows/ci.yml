@@ -31,6 +31,8 @@ jobs:
           cache-dependency-path: src/carepulse-web/package-lock.json
       - name: Install
         run: npm ci
+      - name: Test
+        run: npm test
       - name: Lint
         run: npm run lint
       - name: Build

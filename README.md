@@ -29,7 +29,8 @@ Harbor also has practitioner `maya.chen@carepulse.local`. Sign in as each admin 
 
 - Clinic isolation is a `clinic_id` claim on the JWT plus EF Core global query filters in `ApplicationDbContext`. Login is the one query that intentionally ignores those filters.
 - Registration requires a clinic code. Admin accounts cannot be self-registered.
-- Appointment booking rejects overlapping active visits for the same practitioner with HTTP 409.
+- Appointment booking rejects overlapping active visits, and visits outside a practitioner's office hours, with HTTP 409. Demo staff are Monday–Friday 08:00–19:00 UTC. A practitioner with no hours on file can be booked at any time.
+- Patient and appointment lists are paginated. Login is limited to 10 attempts per minute from the same address.
 - `AuditSaveChangesInterceptor` appends audit rows for user, patient, and appointment changes and redacts password hashes.
 - Workspace settings are stored per user. The header search calls `GET /api/search` and stays inside the caller's clinic.
 
@@ -94,4 +95,4 @@ If Render assigns a hostname other than `carepulse-web.onrender.com` or `carepul
 
 ## Tests
 
-`dotnet test CarePulse.sln` runs the unit tests and the Postgres integration tests (Testcontainers). The API image build runs the unit tests only, because that build does not have a Docker socket for Testcontainers. GitHub Actions runs the full suite plus `npm run lint` and `npm run build`.
+`dotnet test CarePulse.sln` runs the unit tests and the Postgres integration tests (Testcontainers). The API image build runs the unit tests only, because that build does not have a Docker socket for Testcontainers. GitHub Actions runs the full suite plus `npm test`, `npm run lint`, and `npm run build`.

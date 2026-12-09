@@ -26,12 +26,14 @@ public class PatientsController : ControllerBase
     /// </summary>
     [HttpGet]
     [Authorize(Roles = "Admin,Practitioner")]
-    [ProducesResponseType(typeof(IReadOnlyList<PatientDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<PatientDto>>> GetAll(
+    [ProducesResponseType(typeof(PagedResult<PatientDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<PatientDto>>> GetAll(
         [FromQuery] string? search,
-        CancellationToken cancellationToken)
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        CancellationToken cancellationToken = default)
     {
-        var patients = await _patientService.GetAllAsync(search, cancellationToken);
+        var patients = await _patientService.GetAllAsync(search, page, pageSize, cancellationToken);
         return Ok(patients);
     }
 

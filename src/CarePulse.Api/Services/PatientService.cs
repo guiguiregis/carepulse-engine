@@ -20,10 +20,13 @@ public sealed class PatientService : IPatientService
         _currentUser = currentUser;
     }
 
-    public async Task<IReadOnlyList<PatientDto>> GetAllAsync(
+    public async Task<PagedResult<PatientDto>> GetAllAsync(
         string? search = null,
+        int page = 1,
+        int pageSize = 25,
         CancellationToken cancellationToken = default)
     {
+        (page, pageSize) = Paging.Normalize(page, pageSize);
         var query = _db.Patients.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -36,12 +39,15 @@ public sealed class PatientService : IPatientService
                 || (p.PhoneNumber != null && p.PhoneNumber.ToLower().Contains(term)));
         }
 
+        var totalCount = await query.CountAsync(cancellationToken);
         var patients = await query
             .OrderBy(p => p.LastName)
             .ThenBy(p => p.FirstName)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
-        return patients.Select(MapToDto).ToList();
+        return Paging.Result(patients.Select(MapToDto).ToList(), page, pageSize, totalCount);
     }
 
     public async Task<PatientDto?> GetByIdAsync(

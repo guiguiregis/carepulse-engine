@@ -18,7 +18,7 @@ using Testcontainers.PostgreSql;
 
 namespace CarePulse.Api.Tests;
 
-public sealed class CarePulseApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+public class CarePulseApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
         .WithImage("postgres:16-alpine")
@@ -40,9 +40,12 @@ public sealed class CarePulseApiFactory : WebApplicationFactory<Program>, IAsync
 
     private const string TestJwtSecret = "CarePulse_Integration_Test_Secret_32!";
 
+    protected virtual int LoginPermitLimit => 1000;
+
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
     {
         builder.UseSetting("ASPNETCORE_ENVIRONMENT", "Testing");
+        builder.UseSetting("LoginRateLimit:PermitLimit", LoginPermitLimit.ToString());
         builder.ConfigureServices(services =>
         {
             var descriptors = services.Where(d =>
@@ -126,11 +129,11 @@ public class PortfolioApiTests
         var listed = await client.GetAsync("/api/patients");
         var listedBody = await listed.Content.ReadAsStringAsync();
         Assert.True(listed.IsSuccessStatusCode, $"{(int)listed.StatusCode} {listedBody}");
-        var patients = JsonSerializer.Deserialize<List<PatientDto>>(listedBody, JsonOptions);
+        var patients = JsonSerializer.Deserialize<PagedResult<PatientDto>>(listedBody, JsonOptions);
 
         Assert.NotNull(patients);
-        Assert.Contains(patients, p => p.Id == harborPatientId);
-        Assert.DoesNotContain(patients, p => p.Id == northPatientId);
+        Assert.Contains(patients.Items, p => p.Id == harborPatientId);
+        Assert.DoesNotContain(patients.Items, p => p.Id == northPatientId);
 
         var hidden = await client.GetAsync($"/api/patients/{northPatientId}");
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
@@ -253,6 +256,140 @@ public class PortfolioApiTests
         Assert.DoesNotContain(results.Patients, p => p.Title.StartsWith("Bea", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Register_UnknownClinicCode_ReturnsBadRequest()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email = $"nobody-{Guid.NewGuid():N}@test.local",
+            password = "ChangeMe_Admin!234",
+            firstName = "No",
+            lastName = "Clinic",
+            role = "Practitioner",
+            clinicCode = "MISSING"
+        }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PatientRole_CannotReadAuditLogs()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var clinicId = Guid.NewGuid();
+        var code = ("P" + suffix).ToUpperInvariant();
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Clinics.Add(new Clinic
+            {
+                Id = clinicId,
+                Name = "Patient role " + suffix,
+                Code = code,
+                CreatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var client = _factory.CreateClient();
+        var register = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email = $"patient-{suffix}@test.local",
+            password = "ChangeMe_Admin!234",
+            firstName = "Pat",
+            lastName = "Ient",
+            role = "Patient",
+            clinicCode = code
+        }, JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+
+        var authed = await LoginAsync($"patient-{suffix}@test.local");
+        var audit = await authed.GetAsync("/api/auditlogs");
+        Assert.Equal(HttpStatusCode.Forbidden, audit.StatusCode);
+    }
+
+    [Fact]
+    public async Task Practitioner_CannotReadAnotherClinicsPatient()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var harborId = Guid.NewGuid();
+        var northId = Guid.NewGuid();
+        var northPatientId = Guid.NewGuid();
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Clinics.AddRange(
+                new Clinic { Id = harborId, Name = "Prac Harbor " + suffix, Code = "PH" + suffix[..6], CreatedAt = DateTime.UtcNow },
+                new Clinic { Id = northId, Name = "Prac North " + suffix, Code = "PN" + suffix[..6], CreatedAt = DateTime.UtcNow });
+            db.Users.Add(User(harborId, $"prac-{suffix}@test.local", role: UserRole.Practitioner));
+            db.Patients.Add(Patient(northPatientId, northId, "Priya", $"hidden-{suffix}@northside.example"));
+            await db.SaveChangesAsync();
+        }
+
+        var client = await LoginAsync($"prac-{suffix}@test.local");
+        var hidden = await client.GetAsync($"/api/patients/{northPatientId}");
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateAppointment_OutsideOfficeHours_ReturnsConflict()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var clinicId = Guid.NewGuid();
+        var practitionerId = Guid.NewGuid();
+        var patientId = Guid.NewGuid();
+        var when = NextUtc(DayOfWeek.Wednesday, 20);
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Clinics.Add(new Clinic
+            {
+                Id = clinicId,
+                Name = "Hours " + suffix,
+                Code = "HR" + suffix[..6],
+                CreatedAt = DateTime.UtcNow
+            });
+            db.Users.Add(User(clinicId, $"hours-{suffix}@test.local", practitionerId, UserRole.Practitioner));
+            db.Patients.Add(Patient(patientId, clinicId, "Elena", $"hours-{suffix}@harbor.example"));
+            db.PractitionerSchedules.Add(new PractitionerSchedule
+            {
+                PractitionerId = practitionerId,
+                StartTime = new TimeOnly(8, 0),
+                EndTime = new TimeOnly(19, 0),
+                Weekdays = "Monday,Tuesday,Wednesday,Thursday,Friday"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var client = await LoginAsync($"hours-{suffix}@test.local");
+        var response = await client.PostAsJsonAsync("/api/appointments", new
+        {
+            patientId,
+            practitionerId,
+            appointmentDate = when,
+            durationMinutes = 30,
+            status = "Scheduled",
+            reason = "After hours"
+        }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    private static DateTime NextUtc(DayOfWeek day, int hour)
+    {
+        var date = DateTime.UtcNow.Date.AddDays(1);
+        while (date.DayOfWeek != day)
+        {
+            date = date.AddDays(1);
+        }
+
+        return DateTime.SpecifyKind(date.AddHours(hour), DateTimeKind.Utc);
+    }
+
     private async Task<HttpClient> LoginAsync(string email)
     {
         var client = _factory.CreateClient();
@@ -297,4 +434,34 @@ public class PortfolioApiTests
         Email = email,
         CreatedAt = DateTime.UtcNow
     };
+}
+
+public sealed class LoginRateLimitTests : IAsyncLifetime
+{
+    private readonly TightLoginFactory _factory = new();
+
+    public Task InitializeAsync() => _factory.InitializeAsync();
+
+    public async Task DisposeAsync() => await ((IAsyncLifetime)_factory).DisposeAsync();
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task Login_AfterTheLimit_ReturnsTooManyRequests()
+    {
+        var client = _factory.CreateClient();
+        var body = new { email = "nobody@test.local", password = "not-the-password" };
+
+        var first = await client.PostAsJsonAsync("/api/auth/login", body);
+        var second = await client.PostAsJsonAsync("/api/auth/login", body);
+        var third = await client.PostAsJsonAsync("/api/auth/login", body);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, second.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+    }
+
+    private sealed class TightLoginFactory : CarePulseApiFactory
+    {
+        protected override int LoginPermitLimit => 2;
+    }
 }

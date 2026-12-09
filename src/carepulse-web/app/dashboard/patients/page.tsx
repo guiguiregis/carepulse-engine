@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { PatientFormModal, type PatientFormValues } from "@/components/patients/PatientFormModal";
+import { ListPager } from "@/components/ListPager";
 import {
   useCreatePatient,
   useDeletePatient,
@@ -97,10 +98,16 @@ function PatientsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSearch, setPageSearch] = useState(queryFromUrl);
   if (queryFromUrl !== appliedQuery) {
     setAppliedQuery(queryFromUrl);
     setSearchInput(queryFromUrl);
     setDebouncedSearch(queryFromUrl);
+  }
+  if (debouncedSearch !== pageSearch) {
+    setPageSearch(debouncedSearch);
+    setPage(1);
   }
 
   useEffect(() => {
@@ -117,13 +124,14 @@ function PatientsPage() {
   }, [toast]);
 
   const {
-    data: patients = [],
+    data: patientPage,
     isLoading,
     isError,
     error,
     refetch,
     isFetching,
-  } = usePatients(debouncedSearch);
+  } = usePatients(debouncedSearch, page);
+  const patients = patientPage?.items ?? [];
 
   const createMutation = useCreatePatient();
   const updateMutation = useUpdatePatient();
@@ -412,9 +420,13 @@ function PatientsPage() {
               </table>
             </div>
 
-            <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
-              Showing {patients.length} patient{patients.length === 1 ? "" : "s"}
-              {debouncedSearch ? " matching search" : ""} from the CarePulse API
+            <div className="border-t border-[var(--line)] px-4 py-3">
+              <ListPager
+                page={patientPage?.page ?? 1}
+                totalPages={patientPage?.totalPages ?? 0}
+                totalCount={patientPage?.totalCount ?? patients.length}
+                onPage={setPage}
+              />
             </div>
           </div>
         </>

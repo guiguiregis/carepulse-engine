@@ -96,6 +96,7 @@ public sealed class AppointmentService : IAppointmentService
 
         if (BlockingStatuses.Contains(request.Status))
         {
+            await EnsureWithinHoursAsync(request.PractitionerId, startsAt, endsAt, cancellationToken);
             await EnsureNoOverlapAsync(
                 request.PractitionerId,
                 startsAt,
@@ -151,16 +152,23 @@ public sealed class AppointmentService : IAppointmentService
         return appointment is null ? null : MapToDto(appointment);
     }
 
-    public async Task<IReadOnlyList<AppointmentDto>> GetAllAsync(
+    public async Task<PagedResult<AppointmentDto>> GetAllAsync(
+        int page = 1,
+        int pageSize = 25,
         CancellationToken cancellationToken = default)
     {
-        var appointments = await _db.Appointments.AsNoTracking()
+        (page, pageSize) = Paging.Normalize(page, pageSize);
+        var query = _db.Appointments.AsNoTracking();
+        var totalCount = await query.CountAsync(cancellationToken);
+        var appointments = await query
             .Include(a => a.Patient)
             .Include(a => a.Practitioner)
             .OrderByDescending(a => a.ScheduledAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
-        return appointments.Select(MapToDto).ToList();
+        return Paging.Result(appointments.Select(MapToDto).ToList(), page, pageSize, totalCount);
     }
 
     public async Task<IReadOnlyList<AppointmentDto>> GetForPractitionerAsync(
@@ -220,6 +228,11 @@ public sealed class AppointmentService : IAppointmentService
         if (BlockingStatuses.Contains(appointment.Status))
         {
             var endsAt = appointment.ScheduledAt.AddMinutes(appointment.DurationMinutes);
+            await EnsureWithinHoursAsync(
+                appointment.PractitionerId,
+                appointment.ScheduledAt,
+                endsAt,
+                cancellationToken);
             await EnsureNoOverlapAsync(
                 appointment.PractitionerId,
                 appointment.ScheduledAt,
@@ -303,6 +316,38 @@ public sealed class AppointmentService : IAppointmentService
             throw new InvalidOperationException(
                 "The practitioner already has an appointment that overlaps the requested time window.");
         }
+    }
+
+    private async Task EnsureWithinHoursAsync(
+        Guid practitionerId,
+        DateTime startsAt,
+        DateTime endsAt,
+        CancellationToken cancellationToken)
+    {
+        var schedule = await _db.PractitionerSchedules.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.PractitionerId == practitionerId, cancellationToken);
+
+        if (schedule is null)
+        {
+            return;
+        }
+
+        var startTime = TimeOnly.FromDateTime(startsAt);
+        var endTime = TimeOnly.FromDateTime(endsAt);
+        var allowed = schedule.Weekdays.Split(
+            ',',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var insideDay = allowed.Contains(startsAt.DayOfWeek.ToString(), StringComparer.OrdinalIgnoreCase);
+        var sameDay = startsAt.Date == endsAt.Date;
+        var insideWindow = startTime >= schedule.StartTime && endTime <= schedule.EndTime;
+
+        if (insideDay && sameDay && insideWindow)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "That time is outside the practitioner's office hours.");
     }
 
     private async Task<AppointmentDto?> GetMappedByIdAsync(

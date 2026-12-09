@@ -27,6 +27,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
+    public DbSet<PractitionerSchedule> PractitionerSchedules => Set<PractitionerSchedule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +40,7 @@ public class ApplicationDbContext : DbContext
         ConfigureAuditLog(modelBuilder);
         ConfigureNotification(modelBuilder);
         ConfigureUserPreference(modelBuilder);
+        ConfigurePractitionerSchedule(modelBuilder);
     }
 
     private static void ConfigureClinic(ModelBuilder modelBuilder)
@@ -223,5 +225,22 @@ public class ApplicationDbContext : DbContext
             .OnDelete(DeleteBehavior.Cascade);
 
         entity.HasQueryFilter(p => _clinicId == null || p.User!.ClinicId == _clinicId);
+    }
+
+    private void ConfigurePractitionerSchedule(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<PractitionerSchedule>();
+
+        entity.ToTable("practitioner_schedules");
+        entity.HasKey(s => s.PractitionerId);
+
+        entity.Property(s => s.Weekdays).IsRequired().HasMaxLength(120);
+
+        entity.HasOne(s => s.Practitioner)
+            .WithMany()
+            .HasForeignKey(s => s.PractitionerId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasQueryFilter(s => _clinicId == null || s.Practitioner!.ClinicId == _clinicId);
     }
 }

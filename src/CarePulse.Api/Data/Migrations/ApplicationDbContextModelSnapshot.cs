@@ -209,6 +209,27 @@ namespace CarePulse.Api.Data.Migrations
                     b.ToTable("patients", (string)null);
                 });
 
+            modelBuilder.Entity("CarePulse.Api.Domain.Entities.PractitionerSchedule", b =>
+                {
+                    b.Property<Guid>("PractitionerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<string>("Weekdays")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("PractitionerId");
+
+                    b.ToTable("practitioner_schedules", (string)null);
+                });
+
             modelBuilder.Entity("CarePulse.Api.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -366,6 +387,17 @@ namespace CarePulse.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Clinic");
+                });
+
+            modelBuilder.Entity("CarePulse.Api.Domain.Entities.PractitionerSchedule", b =>
+                {
+                    b.HasOne("CarePulse.Api.Domain.Entities.User", "Practitioner")
+                        .WithMany()
+                        .HasForeignKey("PractitionerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Practitioner");
                 });
 
             modelBuilder.Entity("CarePulse.Api.Domain.Entities.User", b =>

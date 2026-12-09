@@ -57,8 +57,13 @@ export async function registerRequest(data: RegisterData) {
   return response;
 }
 
-export async function getAppointments(): Promise<Appointment[]> {
-  const { data } = await api.get<Appointment[]>("/appointments");
+export async function getAppointments(
+  page = 1,
+  pageSize = 25,
+): Promise<PagedResult<Appointment>> {
+  const { data } = await api.get<PagedResult<Appointment>>("/appointments", {
+    params: { page, pageSize },
+  });
   return data;
 }
 
@@ -87,9 +92,17 @@ export async function getUsers(): Promise<UserSummary[]> {
   return data;
 }
 
-export async function getPatients(search?: string): Promise<Patient[]> {
-  const { data } = await api.get<Patient[]>("/patients", {
-    params: search?.trim() ? { search: search.trim() } : undefined,
+export async function getPatients(
+  search?: string,
+  page = 1,
+  pageSize = 25,
+): Promise<PagedResult<Patient>> {
+  const { data } = await api.get<PagedResult<Patient>>("/patients", {
+    params: {
+      page,
+      pageSize,
+      ...(search?.trim() ? { search: search.trim() } : {}),
+    },
   });
   return data;
 }

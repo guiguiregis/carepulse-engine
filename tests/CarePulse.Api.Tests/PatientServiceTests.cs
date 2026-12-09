@@ -56,8 +56,8 @@ public class PatientServiceTests
         Assert.Equal("A+", created.BloodType);
 
         var listed = await sut.GetAllAsync("hart");
-        Assert.Single(listed);
-        Assert.Equal(created.Id, listed[0].Id);
+        Assert.Single(listed.Items);
+        Assert.Equal(created.Id, listed.Items[0].Id);
 
         await db.DisposeAsync();
     }

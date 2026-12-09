@@ -11,6 +11,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
+import { ListPager } from "@/components/ListPager";
 import {
   useAppointments,
   useCancelAppointment,
@@ -100,17 +101,22 @@ export default function AppointmentsPage() {
     return userIdFromJwt(decodeJwt(token) ?? {}) ?? null;
   }, [token]);
 
+  const [page, setPage] = useState(1);
   const {
-    data: appointments = [],
+    data: appointmentPage,
     isLoading,
     isError,
     error,
     refetch,
     isFetching,
-  } = useAppointments();
+  } = useAppointments(page);
+  const appointments = useMemo(
+    () => appointmentPage?.items ?? [],
+    [appointmentPage],
+  );
 
-  const patientsQuery = usePatients();
-  const patients = patientsQuery.data ?? [];
+  const patientsQuery = usePatients(undefined, 1, 100);
+  const patients = patientsQuery.data?.items ?? [];
 
   const createMutation = useCreateAppointment();
   const updateMutation = useUpdateAppointment();
@@ -230,8 +236,9 @@ export default function AppointmentsPage() {
             Appointments
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--ink-muted)]">
-            Schedule clinical encounters against real Patient records. The list
-            refreshes automatically after create, reschedule, or cancel.
+            Schedule clinical encounters against real Patient records. Demo
+            staff keep office hours Monday–Friday, 08:00–19:00 UTC. A visit
+            outside those hours is rejected.
           </p>
         </div>
 
@@ -460,9 +467,13 @@ export default function AppointmentsPage() {
               </table>
             </div>
 
-            <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
-              Showing {metrics.total} appointment{metrics.total === 1 ? "" : "s"}{" "}
-              linked to Patient records
+            <div className="border-t border-[var(--line)] px-4 py-3">
+              <ListPager
+                page={appointmentPage?.page ?? 1}
+                totalPages={appointmentPage?.totalPages ?? 0}
+                totalCount={appointmentPage?.totalCount ?? appointments.length}
+                onPage={setPage}
+              />
             </div>
           </div>
         </>

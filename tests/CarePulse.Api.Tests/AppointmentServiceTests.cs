@@ -256,7 +256,7 @@ public class AppointmentServiceTests
         });
 
         var all = await service.GetAllAsync();
-        Assert.Equal(2, all.Count);
-        Assert.True(all[0].AppointmentDate > all[1].AppointmentDate);
+        Assert.Equal(2, all.Items.Count);
+        Assert.True(all.Items[0].AppointmentDate > all.Items[1].AppointmentDate);
     }
 }

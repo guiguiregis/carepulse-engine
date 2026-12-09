@@ -203,10 +203,6 @@ function LoginForm() {
               </Link>
             </p>
 
-            <p className="mt-3 text-center text-xs text-[var(--ink-muted)]">
-              Dev seed: <code>admin@carepulse.local</code> /{" "}
-              <code>ChangeMe_Admin!234</code>
-            </p>
           </section>
         </div>
       </div>
