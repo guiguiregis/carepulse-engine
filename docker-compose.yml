@@ -45,9 +45,13 @@ services:
       Jwt__SecretKey: CarePulse_Dev_Only_Change_Me_32chars!
       Jwt__Issuer: CarePulse.Engine
       Jwt__Audience: CarePulse.Clients
-      Jwt__ExpirationMinutes: "60"
+      Jwt__ExpirationMinutes: "15"
+      Jwt__RefreshTokenDays: "14"
       Swagger__Enabled: "true"
       Seed__DemoData: "true"
+      FileStorage__Root: /app/patient-files
+    volumes:
+      - carepulse_files:/app/patient-files
     networks:
       - carepulse-net
 
@@ -72,6 +76,7 @@ services:
 
 volumes:
   carepulse_pgdata:
+  carepulse_files:
 
 networks:
   carepulse-net:

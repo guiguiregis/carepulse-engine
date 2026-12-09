@@ -103,6 +103,7 @@ export default function RegisterPage() {
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute -left-24 top-0 h-80 w-80 rounded-full bg-teal-400/20 blur-3xl" />
         <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-cyan-700/10 blur-3xl" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(31,138,124,0.12),transparent_45%)]" />
       </div>
 
       <div className="relative mx-auto flex min-h-screen max-w-6xl items-center px-4 py-10 lg:px-8">
@@ -137,8 +138,17 @@ export default function RegisterPage() {
             </p>
           </section>
 
-          <section className="rounded-3xl border border-[var(--line)] bg-white/90 p-6 shadow-sm backdrop-blur sm:p-8">
-            <h2 className="font-[family-name:var(--font-display)] text-3xl tracking-tight">
+          <section className="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-sm sm:p-8">
+            <div className="mb-8 lg:hidden">
+              <div className="mb-4 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-white">
+                  <Activity className="h-5 w-5" />
+                </div>
+                <p className="font-[family-name:var(--font-display)] text-xl">CarePulse</p>
+              </div>
+            </div>
+
+            <h2 className="font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--ink)]">
               Sign up
             </h2>
             <p className="mt-2 text-sm text-[var(--ink-muted)]">
@@ -148,71 +158,71 @@ export default function RegisterPage() {
             <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium">First name</span>
+                  <span className="font-medium text-[var(--ink)]">First name</span>
                   <div className="relative">
                     <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
                     <input
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--line)] bg-white py-2.5 pl-9 pr-3 outline-none ring-[var(--accent)] focus:ring-2"
+                      className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--background)] py-2.5 pl-9 pr-3 text-[var(--ink)] outline-none ring-[var(--accent)] focus:ring-2"
                       placeholder="Noah"
                       autoComplete="given-name"
                     />
                   </div>
                   {fieldErrors.firstName ? (
-                    <p className="text-xs text-rose-600">{fieldErrors.firstName}</p>
+                    <p className="text-xs text-[var(--danger)]">{fieldErrors.firstName}</p>
                   ) : null}
                 </label>
 
                 <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium">Last name</span>
+                  <span className="font-medium text-[var(--ink)]">Last name</span>
                   <input
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                    className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--background)] px-3 py-2.5 text-[var(--ink)] outline-none ring-[var(--accent)] focus:ring-2"
                     placeholder="Ellis"
                     autoComplete="family-name"
                   />
                   {fieldErrors.lastName ? (
-                    <p className="text-xs text-rose-600">{fieldErrors.lastName}</p>
+                    <p className="text-xs text-[var(--danger)]">{fieldErrors.lastName}</p>
                   ) : null}
                 </label>
               </div>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium">Email</span>
+                <span className="font-medium text-[var(--ink)]">Email</span>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--line)] bg-white py-2.5 pl-9 pr-3 outline-none ring-[var(--accent)] focus:ring-2"
+                    className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--background)] py-2.5 pl-9 pr-3 text-[var(--ink)] outline-none ring-[var(--accent)] focus:ring-2"
                     placeholder="you@clinic.org"
                     autoComplete="email"
                   />
                 </div>
                 {fieldErrors.email ? (
-                  <p className="text-xs text-rose-600">{fieldErrors.email}</p>
+                  <p className="text-xs text-[var(--danger)]">{fieldErrors.email}</p>
                 ) : null}
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium">Password</span>
+                <span className="font-medium text-[var(--ink)]">Password</span>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
                   <input
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--line)] bg-white py-2.5 pl-9 pr-11 outline-none ring-[var(--accent)] focus:ring-2"
+                    className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--background)] py-2.5 pl-9 pr-11 text-[var(--ink)] outline-none ring-[var(--accent)] focus:ring-2"
                     placeholder="At least 8 characters"
                     autoComplete="new-password"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-[var(--ink-muted)] hover:bg-slate-50"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-[var(--ink-muted)] hover:bg-[var(--background)]"
                     aria-label={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? (
@@ -223,34 +233,34 @@ export default function RegisterPage() {
                   </button>
                 </div>
                 {fieldErrors.password ? (
-                  <p className="text-xs text-rose-600">{fieldErrors.password}</p>
+                  <p className="text-xs text-[var(--danger)]">{fieldErrors.password}</p>
                 ) : null}
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium">Clinic code</span>
+                <span className="font-medium text-[var(--ink)]">Clinic code</span>
                 <input
                   value={clinicCode}
                   onChange={(e) => setClinicCode(e.target.value.toUpperCase())}
-                  className="w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 uppercase outline-none ring-[var(--accent)] focus:ring-2"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--background)] px-3 py-2.5 uppercase text-[var(--ink)] outline-none ring-[var(--accent)] focus:ring-2"
                   placeholder="HARBOR"
                   autoComplete="off"
                 />
                 {fieldErrors.clinicCode ? (
-                  <p className="text-xs text-rose-600">{fieldErrors.clinicCode}</p>
+                  <p className="text-xs text-[var(--danger)]">{fieldErrors.clinicCode}</p>
                 ) : null}
               </label>
 
               <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">Role</legend>
+                <legend className="text-sm font-medium text-[var(--ink)]">Role</legend>
                 <div className="grid gap-2">
                   {ROLES.map((option) => (
                     <label
                       key={option.value}
                       className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 transition ${
                         role === option.value
-                          ? "border-teal-300 bg-teal-50/60"
-                          : "border-[var(--line)] bg-white hover:bg-slate-50"
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                          : "border-[var(--line)] bg-[var(--background)] hover:border-[var(--accent)]"
                       }`}
                     >
                       <input
@@ -259,7 +269,7 @@ export default function RegisterPage() {
                         value={option.value}
                         checked={role === option.value}
                         onChange={() => setRole(option.value)}
-                        className="mt-1"
+                        className="mt-1 accent-[var(--accent)]"
                       />
                       <span>
                         <span className="block text-sm font-semibold text-[var(--ink)]">
@@ -273,12 +283,12 @@ export default function RegisterPage() {
                   ))}
                 </div>
                 {fieldErrors.role ? (
-                  <p className="text-xs text-rose-600">{fieldErrors.role}</p>
+                  <p className="text-xs text-[var(--danger)]">{fieldErrors.role}</p>
                 ) : null}
               </fieldset>
 
               {formError ? (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
+                <div className="rounded-xl border border-[var(--danger)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
                   {formError}
                 </div>
               ) : null}

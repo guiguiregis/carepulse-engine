@@ -22,12 +22,13 @@ export const patientKeys = {
 };
 
 /** Fetches one page of patients from GET /api/patients. */
-export function usePatients(search?: string, page = 1, pageSize = 25) {
+export function usePatients(search?: string, page = 1, pageSize = 25, enabled = true) {
   const normalized = search?.trim() || "";
 
   return useQuery({
     queryKey: patientKeys.list(normalized, page, pageSize),
     queryFn: () => getPatients(normalized || undefined, page, pageSize),
+    enabled,
   });
 }
 

@@ -110,6 +110,9 @@ public class UsersController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<UserDto>>> GetAll(
         CancellationToken cancellationToken)
     {
+        var schedules = await _db.PractitionerSchedules.AsNoTracking()
+            .ToDictionaryAsync(s => s.PractitionerId, cancellationToken);
+
         var users = await _db.Users.AsNoTracking()
             .Where(u => u.IsActive)
             .OrderBy(u => u.LastName)
@@ -121,9 +124,21 @@ public class UsersController : ControllerBase
                 FirstName = u.FirstName,
                 LastName = u.LastName,
                 Role = u.Role.ToString(),
+                Specialty = u.Specialty,
                 CreatedAt = u.CreatedAt
             })
             .ToListAsync(cancellationToken);
+
+        users = users
+            .Select(u => schedules.TryGetValue(u.Id, out var schedule)
+                ? u with
+                {
+                    OfficeStart = schedule.StartTime.ToString("HH:mm"),
+                    OfficeEnd = schedule.EndTime.ToString("HH:mm"),
+                    OfficeWeekdays = schedule.Weekdays
+                }
+                : u)
+            .ToList();
 
         return Ok(users);
     }
@@ -148,6 +163,7 @@ public class UsersController : ControllerBase
                 FirstName = u.FirstName,
                 LastName = u.LastName,
                 Role = u.Role.ToString(),
+                Specialty = u.Specialty,
                 CreatedAt = u.CreatedAt
             })
             .FirstOrDefaultAsync(cancellationToken);

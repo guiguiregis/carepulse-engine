@@ -43,6 +43,35 @@ export interface UpdateAppointmentDto {
   reason?: string;
   notes?: string;
   durationMinutes?: number;
+  practitionerId?: string;
+}
+
+export interface PractitionerSummary {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  specialty?: string | null;
+  officeStart?: string | null;
+  officeEnd?: string | null;
+  officeWeekdays?: string | null;
+  averageRating?: number | null;
+  reviewCount: number;
+}
+
+export interface DoctorReview {
+  id: string;
+  practitionerId: string;
+  authorName: string;
+  isMine: boolean;
+  rating: number;
+  note: string;
+  createdAt: string;
+}
+
+export interface PractitionerDetail extends PractitionerSummary {
+  reviews: DoctorReview[];
+  mine?: DoctorReview | null;
 }
 
 /** @deprecated Use CreateAppointmentDto */
@@ -54,7 +83,11 @@ export interface UserSummary {
   firstName: string;
   lastName: string;
   role: string;
+  specialty?: string | null;
   createdAt: string;
+  officeStart?: string | null;
+  officeEnd?: string | null;
+  officeWeekdays?: string | null;
 }
 
 export interface Patient {
@@ -65,8 +98,28 @@ export interface Patient {
   phoneNumber?: string | null;
   dateOfBirth?: string | null;
   bloodType?: string | null;
+  sex?: string | null;
+  gender?: string | null;
+  genderDetail?: string | null;
+  medications?: string[] | null;
+  problemCode?: string | null;
+  problemLabel?: string | null;
+  problemDetail?: string | null;
+  allergies?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  assignedPractitionerId?: string | null;
+  assignedPractitionerName?: string | null;
   medicalNotes?: string | null;
   createdAt: string;
+}
+
+export interface PatientFile {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: string;
 }
 
 export interface CreatePatientDto {
@@ -76,6 +129,16 @@ export interface CreatePatientDto {
   phoneNumber?: string;
   dateOfBirth?: string;
   bloodType?: string;
+  sex?: string;
+  gender?: string;
+  genderDetail?: string;
+  medications?: string[];
+  problemCode?: string;
+  problemDetail?: string;
+  allergies?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  assignedPractitionerId?: string;
   medicalNotes?: string;
 }
 
@@ -86,6 +149,16 @@ export interface UpdatePatientDto {
   phoneNumber?: string;
   dateOfBirth?: string;
   bloodType?: string;
+  sex?: string;
+  gender?: string;
+  genderDetail?: string;
+  medications?: string[];
+  problemCode?: string;
+  problemDetail?: string;
+  allergies?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  assignedPractitionerId?: string;
   medicalNotes?: string;
 }
 
@@ -118,6 +191,8 @@ export interface AuthResponse {
   fullName: string;
   clinicId: string;
   clinicName: string;
+  clinicTimeZone: string;
+  refreshToken: string;
 }
 
 export interface LoginCredentials {

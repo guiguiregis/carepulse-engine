@@ -69,12 +69,16 @@ builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
 // Application services
 // ---------------------------------------------------------------------------
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.Configure<FileStorageOptions>(
+    builder.Configuration.GetSection(FileStorageOptions.SectionName));
+builder.Services.AddScoped<IPatientFileService, PatientFileService>();
 builder.Services.AddScoped<IPatientService, PatientService>();
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 builder.Services.AddScoped<IUserProfileService, UserProfileService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
 builder.Services.AddScoped<ISearchService, SearchService>();
+builder.Services.AddScoped<IDoctorDirectoryService, DoctorDirectoryService>();
 
 // ---------------------------------------------------------------------------
 // JWT Bearer authentication + RBAC

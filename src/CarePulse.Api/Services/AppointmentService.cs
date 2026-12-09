@@ -1,4 +1,5 @@
 using CarePulse.Api.Data;
+using CarePulse.Api.Domain.Entities;
 using CarePulse.Api.Domain.Enums;
 using CarePulse.Api.Models.Dtos;
 using CarePulse.Api.Models.Entities;
@@ -59,6 +60,18 @@ public sealed class AppointmentService : IAppointmentService
         {
             throw new ArgumentException(
                 "Status must be Pending, Scheduled, or Cancelled when creating an appointment.");
+        }
+
+        var requestedByPatient = IsPatientCaller();
+        if (requestedByPatient)
+        {
+            var own = await RequireOwnChartAsync(cancellationToken);
+            request = request with
+            {
+                PatientId = own.Id,
+                Status = AppointmentStatus.Pending,
+                Notes = null
+            };
         }
 
         var patient = await _db.Patients
@@ -124,8 +137,10 @@ public sealed class AppointmentService : IAppointmentService
 
         await _notifications.CreateAsync(
             request.PractitionerId,
-            "Appointment scheduled",
-            $"A {request.Status} appointment was booked for {startsAt:u}.",
+            requestedByPatient ? "Appointment requested" : "Appointment scheduled",
+            requestedByPatient
+                ? $"{patient.FirstName} {patient.LastName} requested a visit for {startsAt:u}."
+                : $"A {request.Status} appointment was booked for {startsAt:u}.",
             "Appointment",
             "/dashboard/appointments",
             cancellationToken);
@@ -149,16 +164,54 @@ public sealed class AppointmentService : IAppointmentService
             .Include(a => a.Practitioner)
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
 
-        return appointment is null ? null : MapToDto(appointment);
+        if (appointment is null || !await CallerCanSeeAsync(appointment, cancellationToken))
+        {
+            return null;
+        }
+
+        return MapToDto(appointment);
     }
 
     public async Task<PagedResult<AppointmentDto>> GetAllAsync(
         int page = 1,
         int pageSize = 25,
+        DateTime? from = null,
+        DateTime? to = null,
+        Guid? practitionerId = null,
+        Guid? patientId = null,
         CancellationToken cancellationToken = default)
     {
         (page, pageSize) = Paging.Normalize(page, pageSize);
         var query = _db.Appointments.AsNoTracking();
+
+        if (IsPatientCaller())
+        {
+            var email = await CallerEmailAsync(cancellationToken);
+            query = query.Where(a => a.Patient != null && a.Patient.Email == email);
+        }
+
+        if (from.HasValue)
+        {
+            var start = DateTime.SpecifyKind(from.Value, DateTimeKind.Utc);
+            query = query.Where(a => a.ScheduledAt >= start);
+        }
+
+        if (to.HasValue)
+        {
+            var end = DateTime.SpecifyKind(to.Value, DateTimeKind.Utc);
+            query = query.Where(a => a.ScheduledAt < end);
+        }
+
+        if (practitionerId.HasValue)
+        {
+            query = query.Where(a => a.PractitionerId == practitionerId.Value);
+        }
+
+        if (patientId.HasValue)
+        {
+            query = query.Where(a => a.PatientId == patientId.Value);
+        }
+
         var totalCount = await query.CountAsync(cancellationToken);
         var appointments = await query
             .Include(a => a.Patient)
@@ -193,9 +246,38 @@ public sealed class AppointmentService : IAppointmentService
         var appointment = await _db.Appointments
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
 
-        if (appointment is null)
+        if (appointment is null || !await CallerCanSeeAsync(appointment, cancellationToken))
         {
             return null;
+        }
+
+        if (IsPatientCaller())
+        {
+            request = request with
+            {
+                Notes = null,
+                Status = request.Status == AppointmentStatus.Cancelled ? request.Status : null
+            };
+        }
+
+        if (request.PractitionerId is Guid practitionerId
+            && practitionerId != Guid.Empty
+            && practitionerId != appointment.PractitionerId)
+        {
+            var practitioner = await _db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Id == practitionerId && u.IsActive, cancellationToken)
+                ?? throw new KeyNotFoundException("Practitioner not found or inactive.");
+            if (practitioner.Role != UserRole.Practitioner && practitioner.Role != UserRole.Admin)
+            {
+                throw new ArgumentException("PractitionerId must reference a Practitioner (or Admin) user.");
+            }
+
+            if (_currentUser?.ClinicId is Guid clinicId && practitioner.ClinicId != clinicId)
+            {
+                throw new KeyNotFoundException("Practitioner not found or inactive.");
+            }
+
+            appointment.PractitionerId = practitionerId;
         }
 
         if (request.AppointmentDate.HasValue)
@@ -220,6 +302,7 @@ public sealed class AppointmentService : IAppointmentService
             appointment.Reason = NormalizeOptional(request.Reason);
         }
 
+        var previousNotes = appointment.Notes;
         if (request.Notes is not null)
         {
             appointment.Notes = NormalizeOptional(request.Notes);
@@ -244,6 +327,33 @@ public sealed class AppointmentService : IAppointmentService
         appointment.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(cancellationToken);
 
+        if (!IsPatientCaller()
+            && !string.IsNullOrWhiteSpace(appointment.Notes)
+            && !string.Equals(previousNotes, appointment.Notes, StringComparison.Ordinal))
+        {
+            var email = await _db.Patients.AsNoTracking()
+                .Where(p => p.Id == appointment.PatientId)
+                .Select(p => p.Email)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(email))
+            {
+                var accountId = await _db.Users.AsNoTracking()
+                    .Where(u => u.Email == email && u.Role == UserRole.Patient)
+                    .Select(u => u.Id)
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (accountId != Guid.Empty)
+                {
+                    await _notifications.CreateAsync(
+                        accountId,
+                        "Note on your visit",
+                        appointment.Notes,
+                        "Appointment",
+                        "/dashboard",
+                        cancellationToken);
+                }
+            }
+        }
+
         return await GetMappedByIdAsync(appointment.Id, cancellationToken);
     }
 
@@ -254,7 +364,7 @@ public sealed class AppointmentService : IAppointmentService
         var appointment = await _db.Appointments
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
 
-        if (appointment is null)
+        if (appointment is null || !await CallerCanSeeAsync(appointment, cancellationToken))
         {
             return null;
         }
@@ -277,6 +387,75 @@ public sealed class AppointmentService : IAppointmentService
             cancellationToken);
 
         return await GetMappedByIdAsync(appointment.Id, cancellationToken);
+    }
+
+    private bool IsPatientCaller() =>
+        string.Equals(_currentUser?.Role, "Patient", StringComparison.OrdinalIgnoreCase);
+
+    private async Task<string> CallerEmailAsync(CancellationToken cancellationToken)
+    {
+        if (_currentUser?.UserId is Guid userId)
+        {
+            var email = await _db.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.Email)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(email))
+            {
+                return email.Trim().ToLowerInvariant();
+            }
+        }
+
+        return _currentUser?.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+    }
+
+    private async Task<Patient> RequireOwnChartAsync(CancellationToken cancellationToken)
+    {
+        var email = await CallerEmailAsync(cancellationToken);
+        var patient = await _db.Patients.FirstOrDefaultAsync(p => p.Email == email, cancellationToken);
+        if (patient is not null)
+        {
+            return patient;
+        }
+
+        if (_currentUser?.UserId is not Guid userId)
+        {
+            throw new InvalidOperationException("Save your profile before requesting a visit.");
+        }
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken)
+            ?? throw new InvalidOperationException("Save your profile before requesting a visit.");
+
+        patient = new Patient
+        {
+            Id = Guid.NewGuid(),
+            ClinicId = user.ClinicId,
+            FirstName = user.FirstName,
+            LastName = user.LastName,
+            Email = user.Email.Trim().ToLowerInvariant(),
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.Patients.Add(patient);
+        await _db.SaveChangesAsync(cancellationToken);
+        return patient;
+    }
+
+    private async Task<bool> CallerCanSeeAsync(Appointment appointment, CancellationToken cancellationToken)
+    {
+        if (!IsPatientCaller())
+        {
+            return true;
+        }
+
+        var email = await CallerEmailAsync(cancellationToken);
+        if (appointment.Patient is not null)
+        {
+            return string.Equals(appointment.Patient.Email, email, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return await _db.Patients.AnyAsync(
+            p => p.Id == appointment.PatientId && p.Email == email,
+            cancellationToken);
     }
 
     private async Task EnsureNoOverlapAsync(
@@ -332,13 +511,20 @@ public sealed class AppointmentService : IAppointmentService
             return;
         }
 
-        var startTime = TimeOnly.FromDateTime(startsAt);
-        var endTime = TimeOnly.FromDateTime(endsAt);
+        var timeZoneId = await _db.Users.AsNoTracking()
+            .Where(u => u.Id == practitionerId)
+            .Select(u => u.Clinic!.TimeZoneId)
+            .FirstOrDefaultAsync(cancellationToken);
+        var localStart = ToClinicLocal(startsAt, timeZoneId);
+        var localEnd = ToClinicLocal(endsAt, timeZoneId);
+
+        var startTime = TimeOnly.FromDateTime(localStart);
+        var endTime = TimeOnly.FromDateTime(localEnd);
         var allowed = schedule.Weekdays.Split(
             ',',
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var insideDay = allowed.Contains(startsAt.DayOfWeek.ToString(), StringComparer.OrdinalIgnoreCase);
-        var sameDay = startsAt.Date == endsAt.Date;
+        var insideDay = allowed.Contains(localStart.DayOfWeek.ToString(), StringComparer.OrdinalIgnoreCase);
+        var sameDay = localStart.Date == localEnd.Date;
         var insideWindow = startTime >= schedule.StartTime && endTime <= schedule.EndTime;
 
         if (insideDay && sameDay && insideWindow)
@@ -348,6 +534,22 @@ public sealed class AppointmentService : IAppointmentService
 
         throw new InvalidOperationException(
             "That time is outside the practitioner's office hours.");
+    }
+
+    private static DateTime ToClinicLocal(DateTime utc, string? timeZoneId)
+    {
+        var id = string.IsNullOrWhiteSpace(timeZoneId) ? "America/New_York" : timeZoneId;
+        TimeZoneInfo zone;
+        try
+        {
+            zone = TimeZoneInfo.FindSystemTimeZoneById(id);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            zone = TimeZoneInfo.Utc;
+        }
+
+        return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
     }
 
     private async Task<AppointmentDto?> GetMappedByIdAsync(

@@ -20,7 +20,8 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
     {
         nameof(User),
         nameof(Patient),
-        nameof(Appointment)
+        nameof(Appointment),
+        nameof(DoctorReview)
     };
 
     private static readonly JsonSerializerOptions JsonOptions = new()

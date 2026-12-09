@@ -1,7 +1,7 @@
 namespace CarePulse.Api.Domain.Entities;
 
 /// <summary>
-/// Weekly office hours for a practitioner, interpreted in UTC.
+/// Weekly office hours for a practitioner, interpreted in the clinic's time zone.
 /// A practitioner with no row can be booked at any time.
 /// </summary>
 public class PractitionerSchedule

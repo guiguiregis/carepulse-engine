@@ -27,6 +27,9 @@ Thumbs.db
 appsettings.*.local.json
 secrets.json
 
+# Uploaded chart files
+patient-files/
+
 # Logs
 *.log
 logs/

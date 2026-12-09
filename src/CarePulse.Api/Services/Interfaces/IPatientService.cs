@@ -20,4 +20,8 @@ public interface IPatientService
         CancellationToken cancellationToken = default);
 
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<PatientDto> GetMineAsync(CancellationToken cancellationToken = default);
+
+    Task<PatientDto> UpdateMineAsync(UpdatePatientDto request, CancellationToken cancellationToken = default);
 }

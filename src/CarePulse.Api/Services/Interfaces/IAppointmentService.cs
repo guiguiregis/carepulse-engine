@@ -14,6 +14,10 @@ public interface IAppointmentService
     Task<PagedResult<AppointmentDto>> GetAllAsync(
         int page = 1,
         int pageSize = 25,
+        DateTime? from = null,
+        DateTime? to = null,
+        Guid? practitionerId = null,
+        Guid? patientId = null,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<AppointmentDto>> GetForPractitionerAsync(

@@ -341,7 +341,7 @@ public class PortfolioApiTests
         var clinicId = Guid.NewGuid();
         var practitionerId = Guid.NewGuid();
         var patientId = Guid.NewGuid();
-        var when = NextUtc(DayOfWeek.Wednesday, 20);
+        var when = NextUtc(DayOfWeek.Saturday, 15);
 
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
@@ -377,6 +377,194 @@ public class PortfolioApiTests
         }, JsonOptions);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateAppointment_InsideOfficeHours_ReturnsCreated()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var clinicId = Guid.NewGuid();
+        var practitionerId = Guid.NewGuid();
+        var patientId = Guid.NewGuid();
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Clinics.Add(new Clinic
+            {
+                Id = clinicId,
+                Name = "Open " + suffix,
+                Code = "OP" + suffix[..6],
+                CreatedAt = DateTime.UtcNow
+            });
+            db.Users.Add(User(clinicId, $"open-{suffix}@test.local", practitionerId, UserRole.Practitioner));
+            db.Patients.Add(Patient(patientId, clinicId, "Jonah", $"open-{suffix}@harbor.example"));
+            db.PractitionerSchedules.Add(new PractitionerSchedule
+            {
+                PractitionerId = practitionerId,
+                StartTime = new TimeOnly(8, 0),
+                EndTime = new TimeOnly(19, 0),
+                Weekdays = "Monday,Tuesday,Wednesday,Thursday,Friday"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var client = await LoginAsync($"open-{suffix}@test.local");
+        var response = await client.PostAsJsonAsync("/api/appointments", new
+        {
+            patientId,
+            practitionerId,
+            appointmentDate = NextUtc(DayOfWeek.Wednesday, 15),
+            durationMinutes = 30,
+            status = "Scheduled",
+            reason = "Within hours"
+        }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PatientList_SecondPage_SkipsTheFirstName()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var clinicId = Guid.NewGuid();
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Clinics.Add(new Clinic
+            {
+                Id = clinicId,
+                Name = "Pages " + suffix,
+                Code = "PG" + suffix[..6],
+                CreatedAt = DateTime.UtcNow
+            });
+            db.Users.Add(User(clinicId, $"pages-{suffix}@test.local"));
+            db.Patients.AddRange(
+                Patient(Guid.NewGuid(), clinicId, "Amy", $"amy-{suffix}@clinic.example", "Adams"),
+                Patient(Guid.NewGuid(), clinicId, "Bea", $"bea-{suffix}@clinic.example", "Baker"),
+                Patient(Guid.NewGuid(), clinicId, "Cara", $"cara-{suffix}@clinic.example", "Clark"));
+            await db.SaveChangesAsync();
+        }
+
+        var client = await LoginAsync($"pages-{suffix}@test.local");
+        var body = await client.GetFromJsonAsync<PagedResult<PatientDto>>(
+            "/api/patients?page=2&pageSize=1",
+            JsonOptions);
+
+        Assert.NotNull(body);
+        Assert.Equal(3, body.TotalCount);
+        Assert.Equal("Baker", Assert.Single(body.Items).LastName);
+    }
+
+    [Fact]
+    public async Task Register_AdminRole_ReturnsConflict()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var code = ("AD" + suffix[..6]).ToUpperInvariant();
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Clinics.Add(new Clinic
+            {
+                Id = Guid.NewGuid(),
+                Name = "Admin gate " + suffix,
+                Code = code,
+                CreatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email = $"admin-{suffix}@test.local",
+            password = "ChangeMe_Admin!234",
+            firstName = "Ada",
+            lastName = "Min",
+            role = "Admin",
+            clinicCode = code
+        }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PatientRole_CannotCreateAppointment()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var code = ("PT" + suffix[..6]).ToUpperInvariant();
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Clinics.Add(new Clinic
+            {
+                Id = Guid.NewGuid(),
+                Name = "Patient gate " + suffix,
+                Code = code,
+                CreatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var anon = _factory.CreateClient();
+        var register = await anon.PostAsJsonAsync("/api/auth/register", new
+        {
+            email = $"visitor-{suffix}@test.local",
+            password = "ChangeMe_Admin!234",
+            firstName = "Pat",
+            lastName = "Ient",
+            role = "Patient",
+            clinicCode = code
+        }, JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+
+        var client = await LoginAsync($"visitor-{suffix}@test.local");
+        var response = await client.PostAsJsonAsync("/api/appointments", new
+        {
+            patientId = Guid.NewGuid(),
+            practitionerId = Guid.NewGuid(),
+            appointmentDate = NextUtc(DayOfWeek.Wednesday, 10),
+            durationMinutes = 30,
+            status = "Scheduled"
+        }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Settings_UnknownTheme_ReturnsBadRequest()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var clinicId = Guid.NewGuid();
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Clinics.Add(new Clinic
+            {
+                Id = clinicId,
+                Name = "Theme " + suffix,
+                Code = "TH" + suffix[..6],
+                CreatedAt = DateTime.UtcNow
+            });
+            db.Users.Add(User(clinicId, $"theme-{suffix}@test.local"));
+            await db.SaveChangesAsync();
+        }
+
+        var client = await LoginAsync($"theme-{suffix}@test.local");
+        var response = await client.PutAsJsonAsync("/api/users/me/settings", new UserSettingsDto
+        {
+            Theme = "neon",
+            Language = "en",
+            EmailAppointments = true,
+            EmailAuditAlerts = true,
+            SessionTimeoutMinutes = 60
+        }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     private static DateTime NextUtc(DayOfWeek day, int hour)

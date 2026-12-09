@@ -28,6 +28,8 @@ export function useUpdateUserSettings() {
   });
 }
 
+const THEME_KEY = "carepulse-theme";
+
 export function applyTheme(theme: UserSettings["theme"]) {
   if (typeof document === "undefined") return;
   const resolved =
@@ -37,6 +39,31 @@ export function applyTheme(theme: UserSettings["theme"]) {
         : "light"
       : theme;
   document.documentElement.dataset.theme = resolved;
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Storage can be unavailable in private browsing.
+  }
+}
+
+export function ThemeBoot() {
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      let stored: string | null = null;
+      try {
+        stored = localStorage.getItem(THEME_KEY);
+      } catch {
+        stored = null;
+      }
+      if (stored === "light" || stored === "dark") return;
+      applyTheme("system");
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  return null;
 }
 
 export function ThemeSync() {

@@ -8,6 +8,7 @@ import {
   Bell,
   CalendarDays,
   ClipboardList,
+  Stethoscope,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -26,6 +27,7 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/dashboard/appointments", label: "Appointments", icon: CalendarDays },
+  { href: "/dashboard/doctors", label: "Doctors", icon: Stethoscope },
   { href: "/dashboard/patients", label: "Patients", icon: Users },
   { href: "/dashboard/notifications", label: "Notifications", icon: Bell },
   { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ClipboardList },
@@ -47,9 +49,11 @@ function roleBadgeLabel(role: string) {
 function SidebarNav({
   pathname,
   onNavigate,
+  role,
 }: {
   pathname: string;
   onNavigate?: () => void;
+  role?: string;
 }) {
   return (
     <nav className="flex flex-1 flex-col gap-1 px-3 pb-6">
@@ -57,7 +61,13 @@ function SidebarNav({
         Navigation
       </p>
 
-      {navItems.map(({ href, label, icon: Icon, ...rest }) => {
+      {navItems
+        .filter(
+          (item) =>
+            role !== "Patient" ||
+            (item.href !== "/dashboard/patients" && item.href !== "/dashboard/audit-logs"),
+        )
+        .map(({ href, label, icon: Icon, ...rest }) => {
         const exact = "exact" in rest ? rest.exact : false;
         const active = isActive(pathname, href, exact);
 
@@ -173,7 +183,7 @@ export default function DashboardLayout({
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/10 bg-[var(--sidebar)] text-[var(--sidebar-ink)] lg:flex">
         <BrandMark clinicName={user.clinicName} />
-        <SidebarNav pathname={pathname} />
+        <SidebarNav pathname={pathname} role={user.role} />
         <div className="border-t border-white/10 px-5 py-4">
           <button
             type="button"
@@ -214,6 +224,7 @@ export default function DashboardLayout({
             </div>
             <SidebarNav
               pathname={pathname}
+              role={user.role}
               onNavigate={() => setMobileNavOpen(false)}
             />
             <div className="border-t border-white/10 px-5 py-4">
@@ -247,9 +258,11 @@ export default function DashboardLayout({
               <p className="truncate font-[family-name:var(--font-display)] text-base tracking-tight text-[var(--ink)] md:hidden">
                 {user.clinicName || "CarePulse"}
               </p>
-              <div className="hidden min-w-0 md:block">
-                <GlobalSearch />
-              </div>
+              {user.role === "Patient" ? null : (
+                <div className="hidden min-w-0 md:block">
+                  <GlobalSearch />
+                </div>
+              )}
             </div>
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">

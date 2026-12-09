@@ -7,4 +7,5 @@ public static class CarePulseClaims
 {
     public const string ClinicId = "clinic_id";
     public const string ClinicName = "clinic_name";
+    public const string ClinicTimeZone = "clinic_tz";
 }

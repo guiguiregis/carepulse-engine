@@ -31,6 +31,46 @@ public class Patient
     [MaxLength(8)]
     public string? BloodType { get; set; }
 
+    [MaxLength(32)]
+    public string? Sex { get; set; }
+
+    /// <summary>
+    /// Gender identity. "Specific" stores the person's own words in <see cref="GenderDetail"/>.
+    /// </summary>
+    [MaxLength(32)]
+    public string? Gender { get; set; }
+
+    [MaxLength(80)]
+    public string? GenderDetail { get; set; }
+
+    /// <summary>
+    /// One medication name per line. Names may come from the common list or be typed in.
+    /// </summary>
+    [MaxLength(2000)]
+    public string? Medications { get; set; }
+
+    /// <summary>
+    /// Code from <see cref="IntakeProblems"/>, including "other".
+    /// </summary>
+    [MaxLength(64)]
+    public string? ProblemCode { get; set; }
+
+    [MaxLength(500)]
+    public string? ProblemDetail { get; set; }
+
+    [MaxLength(500)]
+    public string? Allergies { get; set; }
+
+    [MaxLength(100)]
+    public string? EmergencyContactName { get; set; }
+
+    [MaxLength(32)]
+    public string? EmergencyContactPhone { get; set; }
+
+    public Guid? AssignedPractitionerId { get; set; }
+
+    public User? AssignedPractitioner { get; set; }
+
     [MaxLength(4000)]
     public string? MedicalNotes { get; set; }
 

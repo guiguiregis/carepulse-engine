@@ -44,6 +44,12 @@ public sealed class CurrentUserService : ICurrentUserService
     public string? ClinicName =>
         _httpContextAccessor.HttpContext?.User?.FindFirstValue(CarePulseClaims.ClinicName);
 
+    public string? Email =>
+        _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Email);
+
+    public string? Role =>
+        _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role);
+
     public string? IpAddress
     {
         get

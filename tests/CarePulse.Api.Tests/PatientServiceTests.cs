@@ -1,5 +1,6 @@
 using CarePulse.Api.Data;
 using CarePulse.Api.Domain.Entities;
+using CarePulse.Api.Domain.Enums;
 using CarePulse.Api.Models.Dtos;
 using CarePulse.Api.Services;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +36,8 @@ public class PatientServiceTests
         public Guid? UserId => null;
         public Guid? ClinicId { get; }
         public string? ClinicName => "Harbor Health";
+        public string? Email => null;
+        public string? Role => null;
         public string? IpAddress => null;
     }
 
@@ -102,5 +105,169 @@ public class PatientServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(act);
 
         await db.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task GetAllAsync_SecondPage_SkipsTheFirstPatient()
+    {
+        var sut = CreateSut(out var db);
+        await sut.CreateAsync(new CreatePatientDto
+        {
+            FirstName = "Amy",
+            LastName = "Adams",
+            Email = "amy@clinic.test"
+        });
+        var middle = await sut.CreateAsync(new CreatePatientDto
+        {
+            FirstName = "Bea",
+            LastName = "Baker",
+            Email = "bea@clinic.test"
+        });
+        await sut.CreateAsync(new CreatePatientDto
+        {
+            FirstName = "Cara",
+            LastName = "Clark",
+            Email = "cara@clinic.test"
+        });
+
+        var page = await sut.GetAllAsync(page: 2, pageSize: 1);
+
+        Assert.Equal(3, page.TotalCount);
+        Assert.Equal(3, page.TotalPages);
+        Assert.Equal(middle.Id, Assert.Single(page.Items).Id);
+
+        await db.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithKnownProblemAndDoctor_StoresTheChart()
+    {
+        var sut = CreateSut(out var db);
+        var clinicId = (await db.Clinics.SingleAsync()).Id;
+        var doctor = new User
+        {
+            Id = Guid.NewGuid(),
+            ClinicId = clinicId,
+            Email = "maya@clinic.test",
+            PasswordHash = "hash",
+            FirstName = "Maya",
+            LastName = "Chen",
+            Role = UserRole.Practitioner,
+            IsActive = true
+        };
+        db.Users.Add(doctor);
+        await db.SaveChangesAsync();
+
+        var created = await sut.CreateAsync(new CreatePatientDto
+        {
+            FirstName = "Elena",
+            LastName = "Vasquez",
+            Email = "elena@clinic.test",
+            ProblemCode = "Hypertension",
+            ProblemDetail = "Home readings 138/86.",
+            AssignedPractitionerId = doctor.Id,
+            Sex = "female",
+            Allergies = "Penicillin"
+        });
+
+        Assert.Equal("hypertension", created.ProblemCode);
+        Assert.Equal("Hypertension", created.ProblemLabel);
+        Assert.Equal("Maya Chen", created.AssignedPractitionerName);
+        Assert.Equal("Female", created.Sex);
+
+        await db.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task CreateAsync_OtherProblemWithoutDetail_Throws()
+    {
+        var sut = CreateSut(out var db);
+
+        var act = () => sut.CreateAsync(new CreatePatientDto
+        {
+            FirstName = "Jonah",
+            LastName = "Patel",
+            Email = "jonah@clinic.test",
+            ProblemCode = "other"
+        });
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(act);
+        Assert.Contains("specific problem", error.Message, StringComparison.OrdinalIgnoreCase);
+
+        await db.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task CreateAsync_StoresListedAndSpecificMedications()
+    {
+        var sut = CreateSut(out var db);
+
+        var created = await sut.CreateAsync(new CreatePatientDto
+        {
+            FirstName = "Elena",
+            LastName = "Vasquez",
+            Email = "meds@clinic.test",
+            Sex = "Female",
+            Gender = "Woman",
+            Medications = ["Lisinopril", "  home compounded drops  ", "Lisinopril"]
+        });
+
+        Assert.Equal(["Lisinopril", "home compounded drops"], created.Medications);
+        Assert.Equal("Woman", created.Gender);
+
+        await db.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task CreateAsync_SpecificGenderWithoutDetail_Throws()
+    {
+        var sut = CreateSut(out var db);
+
+        var act = () => sut.CreateAsync(new CreatePatientDto
+        {
+            FirstName = "Ari",
+            LastName = "Cole",
+            Email = "ari@clinic.test",
+            Gender = "Specific"
+        });
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(act);
+        Assert.Contains("specific gender", error.Message, StringComparison.OrdinalIgnoreCase);
+
+        await db.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_PatientInAnotherClinic_ReturnsNull()
+    {
+        var database = Guid.NewGuid().ToString();
+        var harborId = Guid.NewGuid();
+        var northId = Guid.NewGuid();
+        var hiddenId = Guid.NewGuid();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(database)
+            .Options;
+
+        await using (var seed = new ApplicationDbContext(options))
+        {
+            seed.Clinics.AddRange(
+                new Clinic { Id = harborId, Name = "Harbor Health", Code = "HARBOR", CreatedAt = DateTime.UtcNow },
+                new Clinic { Id = northId, Name = "Northside Clinic", Code = "NORTH", CreatedAt = DateTime.UtcNow });
+            seed.Patients.Add(new Patient
+            {
+                Id = hiddenId,
+                ClinicId = northId,
+                FirstName = "Priya",
+                LastName = "Shah",
+                Email = "priya@north.test",
+                CreatedAt = DateTime.UtcNow
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = new ApplicationDbContext(options, new FixedClinicUser(harborId));
+        var sut = new PatientService(db, new FixedClinicUser(harborId));
+
+        Assert.Null(await sut.GetByIdAsync(hiddenId));
     }
 }

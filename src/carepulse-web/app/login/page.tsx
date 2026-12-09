@@ -116,11 +116,17 @@ function LoginForm() {
             <h2 className="font-[family-name:var(--font-display)] text-3xl tracking-tight">
               Sign in
             </h2>
-            <p className="mt-2 text-sm text-[var(--ink-muted)]">
-              Demo data is fake. Harbor Health uses admin@carepulse.local.
-              Northside Clinic uses north.admin@carepulse.local. Shared password:
-              ChangeMe_Admin!234
-            </p>
+            <div className="mt-2 space-y-2 text-sm text-[var(--ink-muted)]">
+              <p>Demo data is fake. Shared password: ChangeMe_Admin!234</p>
+              <p>
+                Harbor Health — admin admin@carepulse.local, practitioner
+                maya.chen@carepulse.local, patient elena.vasquez@carepulse.local.
+              </p>
+              <p>
+                Northside Clinic — admin north.admin@carepulse.local, practitioner
+                ruth.nguyen@carepulse.local, patient priya.shah@carepulse.local.
+              </p>
+            </div>
 
             <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
               <label className="block space-y-1.5 text-sm">

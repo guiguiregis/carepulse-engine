@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { clinicCacheKey, shouldClearClinicCache } from "@/lib/session-cache";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { ThemeBoot } from "@/hooks/useUserSettings";
 
 function SessionCacheReset() {
   const { user } = useAuth();
@@ -38,6 +39,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <AuthProvider>
       <QueryClientProvider client={queryClient}>
         <SessionCacheReset />
+        <ThemeBoot />
         {children}
       </QueryClientProvider>
     </AuthProvider>

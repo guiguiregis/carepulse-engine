@@ -3,7 +3,12 @@ import axios, {
   type AxiosInstance,
   type InternalAxiosRequestConfig,
 } from "axios";
-import { clearSession, readTokenFromStorage } from "@/lib/auth-storage";
+import {
+  clearSession,
+  persistSession,
+  readRefreshFromStorage,
+  readTokenFromStorage,
+} from "@/lib/auth-storage";
 import type {
   Appointment,
   AuditLog,
@@ -16,6 +21,10 @@ import type {
   ChangePasswordDto,
   PagedResult,
   Patient,
+  PatientFile,
+  PractitionerSummary,
+  PractitionerDetail,
+  DoctorReview,
   RegisterData,
   UpdatePatientDto,
   UpdateProfileDto,
@@ -47,6 +56,32 @@ export const api: AxiosInstance = axios.create({
   },
 });
 
+/** Auth calls that must not recurse through the 401 refresh interceptor. */
+const bareApi = axios.create({
+  baseURL: API_URL,
+  timeout: 15_000,
+  headers: {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  },
+});
+
+type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean };
+
+let refreshInFlight: Promise<AuthResponse> | null = null;
+
+function refreshOnce(refreshToken: string) {
+  if (!refreshInFlight) {
+    refreshInFlight = bareApi
+      .post<AuthResponse>("/auth/refresh", { refreshToken })
+      .then((response) => response.data)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
 export async function loginRequest(credentials: LoginCredentials) {
   const { data } = await api.post<AuthResponse>("/auth/login", credentials);
   return data;
@@ -57,12 +92,31 @@ export async function registerRequest(data: RegisterData) {
   return response;
 }
 
-export async function getAppointments(
-  page = 1,
-  pageSize = 25,
-): Promise<PagedResult<Appointment>> {
+export async function logoutRequest(refreshToken: string) {
+  await bareApi.post("/auth/logout", { refreshToken });
+}
+
+export function refreshSession(refreshToken: string) {
+  return refreshOnce(refreshToken);
+}
+
+export async function getAppointments(params?: {
+  page?: number;
+  pageSize?: number;
+  from?: string;
+  to?: string;
+  practitionerId?: string;
+  patientId?: string;
+}): Promise<PagedResult<Appointment>> {
   const { data } = await api.get<PagedResult<Appointment>>("/appointments", {
-    params: { page, pageSize },
+    params: {
+      page: params?.page ?? 1,
+      pageSize: params?.pageSize ?? 25,
+      from: params?.from,
+      to: params?.to,
+      practitionerId: params?.practitionerId,
+      patientId: params?.patientId,
+    },
   });
   return data;
 }
@@ -89,6 +143,34 @@ export async function updateAppointment(
 
 export async function getUsers(): Promise<UserSummary[]> {
   const { data } = await api.get<UserSummary[]>("/users");
+  return data;
+}
+
+export async function getPractitioners(): Promise<PractitionerSummary[]> {
+  const { data } = await api.get<PractitionerSummary[]>("/practitioners");
+  return data;
+}
+
+export async function getPractitioner(id: string): Promise<PractitionerDetail> {
+  const { data } = await api.get<PractitionerDetail>(`/practitioners/${id}`);
+  return data;
+}
+
+export async function saveDoctorReview(
+  id: string,
+  payload: { rating: number; note: string },
+): Promise<DoctorReview> {
+  const { data } = await api.put<DoctorReview>(`/practitioners/${id}/review`, payload);
+  return data;
+}
+
+export async function getMyChart(): Promise<Patient> {
+  const { data } = await api.get<Patient>("/patients/me");
+  return data;
+}
+
+export async function updateMyChart(payload: UpdatePatientDto): Promise<Patient> {
+  const { data } = await api.put<Patient>("/patients/me", payload);
   return data;
 }
 
@@ -127,6 +209,41 @@ export async function updatePatient(
 
 export async function deletePatient(id: string): Promise<void> {
   await api.delete(`/patients/${id}`);
+}
+
+export async function getPatientFiles(patientId: string): Promise<PatientFile[]> {
+  const { data } = await api.get<PatientFile[]>(`/patients/${patientId}/files`);
+  return data;
+}
+
+export async function uploadPatientFile(patientId: string, file: File): Promise<PatientFile> {
+  const body = new FormData();
+  body.append("file", file);
+  const { data } = await api.post<PatientFile>(`/patients/${patientId}/files`, body, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: 60_000,
+  });
+  return data;
+}
+
+export async function deletePatientFile(patientId: string, fileId: string): Promise<void> {
+  await api.delete(`/patients/${patientId}/files/${fileId}`);
+}
+
+export async function downloadPatientFile(
+  patientId: string,
+  fileId: string,
+  fileName: string,
+): Promise<void> {
+  const { data } = await api.get<Blob>(`/patients/${patientId}/files/${fileId}`, {
+    responseType: "blob",
+  });
+  const url = URL.createObjectURL(data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export async function getAuditLogs(params?: {
@@ -241,6 +358,50 @@ api.interceptors.response.use(
   (error: AxiosError<ApiErrorPayload>) => {
     const status = error.response?.status;
     const message = getApiErrorMessage(error);
+
+    const url = error.config?.url ?? "";
+    const isCredentialCall =
+      url.includes("/auth/login") ||
+      url.includes("/auth/refresh") ||
+      url.includes("/auth/register") ||
+      url.includes("/auth/logout");
+    const config = error.config as RetryConfig | undefined;
+
+    if (
+      typeof window !== "undefined" &&
+      status === 401 &&
+      config &&
+      !config._retry &&
+      !isCredentialCall
+    ) {
+      const refreshToken = readRefreshFromStorage();
+      if (refreshToken) {
+        config._retry = true;
+        return refreshOnce(refreshToken)
+          .then((session) => {
+            persistSession(
+              session.token,
+              {
+                email: session.email,
+                role: session.role,
+                fullName: session.fullName,
+                clinicId: session.clinicId,
+                clinicName: session.clinicName,
+                clinicTimeZone: session.clinicTimeZone,
+              },
+              session.refreshToken,
+            );
+            window.dispatchEvent(new CustomEvent("carepulse:session-refreshed"));
+            config.headers.Authorization = `Bearer ${session.token}`;
+            return api(config);
+          })
+          .catch((refreshError: unknown) => {
+            clearSession();
+            window.dispatchEvent(new CustomEvent("carepulse:unauthorized"));
+            return Promise.reject(refreshError);
+          });
+      }
+    }
 
     if (typeof window !== "undefined") {
       if (status === 401) {

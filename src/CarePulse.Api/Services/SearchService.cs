@@ -44,7 +44,7 @@ public sealed class SearchService : ISearchService
                 (p.FirstName + " " + p.LastName).Trim(),
                 p.Email,
                 "Patient",
-                "/dashboard/patients?q=" + p.LastName))
+                "/dashboard/patients/" + p.Id))
             .ToListAsync(cancellationToken);
 
         var appointments = await _db.Appointments.AsNoTracking()

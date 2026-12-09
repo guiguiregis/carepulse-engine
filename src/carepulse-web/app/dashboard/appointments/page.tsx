@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { Suspense, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   CalendarCheck2,
@@ -20,10 +22,16 @@ import {
 } from "@/hooks/useAppointments";
 import { usePatients } from "@/hooks/usePatients";
 import { useAuth } from "@/context/AuthContext";
-import { getApiErrorMessage } from "@/lib/api";
+import { getApiErrorMessage, getPractitioners, getUsers } from "@/lib/api";
 import { decodeJwt, userIdFromJwt } from "@/lib/auth-storage";
+import {
+  clinicLocalInputToUtc,
+  clinicRange,
+  formatInClinic,
+  utcToClinicLocalInput,
+} from "@/lib/clinic-time";
 import type { Appointment, AppointmentStatus } from "@/lib/types";
-import { cn, formatAppointmentDate } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 const statusStyles: Record<string, string> = {
   Scheduled: "bg-emerald-50 text-emerald-900 ring-emerald-200",
@@ -72,16 +80,9 @@ function patientFullName(row: Appointment) {
   );
 }
 
-/** Convert an ISO timestamp to a value usable by datetime-local. */
-function toDatetimeLocalValue(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 interface CreateFormState {
   patientId: string;
+  practitionerId: string;
   appointmentDate: string;
   reason: string;
   status: AppointmentStatus;
@@ -89,19 +90,43 @@ interface CreateFormState {
 
 const emptyCreateForm = (): CreateFormState => ({
   patientId: "",
+  practitionerId: "",
   appointmentDate: "",
   reason: "",
   status: "Scheduled",
 });
 
-export default function AppointmentsPage() {
-  const { token } = useAuth();
+export default function AppointmentsRoute() {
+  return (
+    <Suspense fallback={<TableSkeleton />}>
+      <AppointmentsPage />
+    </Suspense>
+  );
+}
+
+function AppointmentsPage() {
+  const params = useSearchParams();
+  const { token, user } = useAuth();
+  const timeZone = user?.clinicTimeZone || "America/New_York";
+  const isPatient = user?.role === "Patient";
   const practitionerId = useMemo(() => {
     if (!token) return null;
     return userIdFromJwt(decodeJwt(token) ?? {}) ?? null;
   }, [token]);
 
   const [page, setPage] = useState(1);
+  const presetWhen = params.get("when");
+  const [when, setWhen] = useState<"all" | "today" | "week">(
+    presetWhen === "today" || presetWhen === "week" ? presetWhen : "all",
+  );
+  const [practitionerFilter, setPractitionerFilter] = useState("");
+  const filterKey = `${when}|${practitionerFilter}`;
+  const [appliedFilter, setAppliedFilter] = useState(filterKey);
+  if (filterKey !== appliedFilter) {
+    setAppliedFilter(filterKey);
+    setPage(1);
+  }
+  const range = when === "all" ? null : clinicRange(timeZone, when);
   const {
     data: appointmentPage,
     isLoading,
@@ -109,14 +134,41 @@ export default function AppointmentsPage() {
     error,
     refetch,
     isFetching,
-  } = useAppointments(page);
+  } = useAppointments({
+    page,
+    pageSize: 25,
+    from: range?.from,
+    to: range?.to,
+    practitionerId: practitionerFilter || undefined,
+  });
   const appointments = useMemo(
     () => appointmentPage?.items ?? [],
     [appointmentPage],
   );
 
-  const patientsQuery = usePatients(undefined, 1, 100);
+  const patientsQuery = usePatients(undefined, 1, 100, !isPatient);
   const patients = patientsQuery.data?.items ?? [];
+  const staffQuery = useQuery({
+    queryKey: ["users"],
+    queryFn: getUsers,
+    enabled: !isPatient,
+  });
+  const doctorsQuery = useQuery({
+    queryKey: ["practitioners"],
+    queryFn: getPractitioners,
+    enabled: isPatient,
+  });
+  const staff = isPatient
+    ? (doctorsQuery.data ?? []).map((person) => ({
+        id: person.id,
+        firstName: person.firstName,
+        lastName: person.lastName,
+        specialty: person.specialty,
+        role: "Practitioner",
+      }))
+    : (staffQuery.data ?? []).filter(
+        (person) => person.role === "Practitioner" || person.role === "Admin",
+      );
 
   const createMutation = useCreateAppointment();
   const updateMutation = useUpdateAppointment();
@@ -130,9 +182,29 @@ export default function AppointmentsPage() {
     null,
   );
   const [rescheduleDate, setRescheduleDate] = useState("");
+  const [reschedulePractitionerId, setReschedulePractitionerId] = useState("");
+  const [rescheduleReason, setRescheduleReason] = useState("");
   const [rescheduleError, setRescheduleError] = useState<string | null>(null);
 
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const presetPatientId = params.get("patientId") ?? "";
+  const [openedPreset, setOpenedPreset] = useState("");
+  if (!isPatient && presetPatientId && presetPatientId !== openedPreset) {
+    setOpenedPreset(presetPatientId);
+    setCreateForm((prev) => ({ ...prev, patientId: presetPatientId }));
+    setIsCreateOpen(true);
+  }
+  if (isPatient && !createForm.practitionerId && staff.length > 0) {
+    setCreateForm((prev) => ({ ...prev, practitionerId: staff[0].id }));
+  }
+  if (!isPatient && !createForm.practitionerId && staff.length > 0) {
+    const preferred =
+      staff.find((person) => person.id === practitionerId) ??
+      staff.find((person) => person.role === "Practitioner") ??
+      staff[0];
+    setCreateForm((prev) => ({ ...prev, practitionerId: preferred.id }));
+  }
 
   const metrics = useMemo(() => {
     const scheduled = appointments.filter((a) => a.status === "Scheduled").length;
@@ -142,7 +214,10 @@ export default function AppointmentsPage() {
   }, [appointments]);
 
   const openCreate = () => {
-    setCreateForm(emptyCreateForm());
+    setCreateForm({
+      ...emptyCreateForm(),
+      practitionerId: createForm.practitionerId,
+    });
     setCreateError(null);
     setIsCreateOpen(true);
     void patientsQuery.refetch();
@@ -158,23 +233,25 @@ export default function AppointmentsPage() {
     event.preventDefault();
     setCreateError(null);
 
-    if (!createForm.patientId || !createForm.appointmentDate) {
-      setCreateError("Patient and date/time are required.");
+    if (!createForm.appointmentDate || (!isPatient && !createForm.patientId)) {
+      setCreateError(isPatient ? "Date and time are required." : "Patient and date/time are required.");
       return;
     }
 
-    if (!practitionerId) {
-      setCreateError("Unable to resolve your practitioner account from the session.");
+    if (!createForm.practitionerId) {
+      setCreateError("Choose the practitioner for this visit.");
       return;
     }
 
     try {
       await createMutation.mutateAsync({
-        patientId: createForm.patientId,
-        practitionerId,
-        appointmentDate: new Date(createForm.appointmentDate).toISOString(),
+        patientId: isPatient
+          ? "00000000-0000-0000-0000-000000000000"
+          : createForm.patientId,
+        practitionerId: createForm.practitionerId,
+        appointmentDate: clinicLocalInputToUtc(createForm.appointmentDate, timeZone),
         reason: createForm.reason.trim() || undefined,
-        status: createForm.status,
+        status: isPatient ? "Pending" : createForm.status,
         durationMinutes: 30,
       });
       setIsCreateOpen(false);
@@ -187,8 +264,10 @@ export default function AppointmentsPage() {
   const openReschedule = (appointment: Appointment) => {
     setRescheduleTarget(appointment);
     setRescheduleDate(
-      toDatetimeLocalValue(appointment.appointmentDate || appointment.scheduledAt),
+      utcToClinicLocalInput(appointment.appointmentDate || appointment.scheduledAt, timeZone),
     );
+    setReschedulePractitionerId(appointment.practitionerId);
+    setRescheduleReason(appointment.reason ?? "");
     setRescheduleError(null);
   };
 
@@ -205,13 +284,19 @@ export default function AppointmentsPage() {
     try {
       await updateMutation.mutateAsync({
         id: rescheduleTarget.id,
-        payload: {
-          appointmentDate: new Date(rescheduleDate).toISOString(),
-          status:
-            rescheduleTarget.status === "Cancelled"
-              ? "Scheduled"
-              : rescheduleTarget.status,
-        },
+        payload: isPatient
+          ? {
+              appointmentDate: clinicLocalInputToUtc(rescheduleDate, timeZone),
+              practitionerId: reschedulePractitionerId,
+              reason: rescheduleReason.trim(),
+            }
+          : {
+              appointmentDate: clinicLocalInputToUtc(rescheduleDate, timeZone),
+              status:
+                rescheduleTarget.status === "Cancelled"
+                  ? "Scheduled"
+                  : rescheduleTarget.status,
+            },
       });
       setRescheduleTarget(null);
     } catch (err) {
@@ -221,8 +306,10 @@ export default function AppointmentsPage() {
 
   const onCancel = async (id: string) => {
     setActionError(null);
+    setActionNotice(null);
     try {
       await cancelMutation.mutateAsync(id);
+      setActionNotice("Visit cancelled. That time is open again.");
     } catch (err) {
       setActionError(getApiErrorMessage(err));
     }
@@ -236,9 +323,9 @@ export default function AppointmentsPage() {
             Appointments
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--ink-muted)]">
-            Schedule clinical encounters against real Patient records. Demo
-            staff keep office hours Monday–Friday, 08:00–19:00 UTC. A visit
-            outside those hours is rejected.
+            {isPatient
+              ? `Request a visit or change one you already have. Times use ${timeZone}.`
+              : `Times use ${timeZone}. Demo staff keep office hours Monday–Friday, 08:00–19:00. A visit outside those hours is rejected.`}
           </p>
         </div>
 
@@ -257,7 +344,7 @@ export default function AppointmentsPage() {
             className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 sm:flex-none"
           >
             <Plus className="h-4 w-4" />
-            New Appointment
+            {isPatient ? "Request a visit" : "New Appointment"}
           </button>
         </div>
       </div>
@@ -315,6 +402,44 @@ export default function AppointmentsPage() {
         </div>
       ) : null}
 
+      {actionNotice ? (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          {actionNotice}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {(["all", "today", "week"] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            onClick={() => setWhen(option)}
+            className={cn(
+              "min-h-[40px] rounded-full px-3 text-sm font-medium",
+              when === option
+                ? "bg-[var(--accent)] text-white"
+                : "border border-[var(--line)] bg-white text-[var(--ink)]",
+            )}
+          >
+            {option === "all" ? "All" : option === "today" ? "Today" : "This week"}
+          </button>
+        ))}
+        {isPatient ? null : (
+          <select
+            value={practitionerFilter}
+            onChange={(event) => setPractitionerFilter(event.target.value)}
+            className="min-h-[40px] rounded-full border border-[var(--line)] bg-white px-3 text-sm"
+          >
+            <option value="">All practitioners</option>
+            {staff.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.firstName} {person.lastName}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
       {isError ? (
         <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-900">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -339,7 +464,9 @@ export default function AppointmentsPage() {
           <div className="space-y-3 md:hidden">
             {appointments.length === 0 ? (
               <div className="rounded-2xl border border-[var(--line)] bg-white px-4 py-12 text-center text-sm text-[var(--ink-muted)]">
-                No appointments yet. Tap New Appointment to schedule one.
+                {isPatient
+                  ? "No visits yet. Request one when you need it."
+                  : "No appointments yet. Tap New Appointment to schedule one."}
               </div>
             ) : (
               appointments.map((row) => {
@@ -353,11 +480,12 @@ export default function AppointmentsPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h2 className="truncate font-semibold text-[var(--ink)]">
-                          {name}
+                          {isPatient ? row.practitionerName || "Doctor" : name}
                         </h2>
                         <p className="mt-1 text-sm text-[var(--ink-muted)]">
-                          {formatAppointmentDate(
+                          {formatInClinic(
                             row.appointmentDate || row.scheduledAt,
+                            timeZone,
                           )}
                         </p>
                       </div>
@@ -374,7 +502,7 @@ export default function AppointmentsPage() {
                         onClick={() => openReschedule(row)}
                         className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-[var(--line)] text-sm font-semibold text-[var(--ink)] disabled:opacity-40"
                       >
-                        Reschedule
+                        {isPatient ? "Change" : "Reschedule"}
                       </button>
                       <button
                         type="button"
@@ -396,7 +524,7 @@ export default function AppointmentsPage() {
               <table className="min-w-full text-left text-sm">
                 <thead className="bg-[var(--table-head)] text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
                   <tr>
-                    <th className="px-4 py-3">Patient Full Name</th>
+                    <th className="px-4 py-3">{isPatient ? "Doctor" : "Patient Full Name"}</th>
                     <th className="px-4 py-3">Date &amp; Time</th>
                     <th className="px-4 py-3">Reason</th>
                     <th className="px-4 py-3">Status</th>
@@ -410,7 +538,9 @@ export default function AppointmentsPage() {
                         colSpan={5}
                         className="px-4 py-16 text-center text-[var(--ink-muted)]"
                       >
-                        No appointments yet. Click New Appointment to schedule one.
+                        {isPatient
+                          ? "No visits yet. Request one when you need it."
+                          : "No appointments yet. Click New Appointment to schedule one."}
                       </td>
                     </tr>
                   ) : (
@@ -421,7 +551,7 @@ export default function AppointmentsPage() {
                       return (
                         <tr key={row.id} className="transition hover:bg-slate-50/80">
                           <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
-                            {name}
+                            {isPatient ? row.practitionerName || "—" : name}
                             {row.patientEmail ? (
                               <span className="mt-0.5 block text-xs font-normal text-[var(--ink-muted)]">
                                 {row.patientEmail}
@@ -429,8 +559,9 @@ export default function AppointmentsPage() {
                             ) : null}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-[var(--ink)]">
-                            {formatAppointmentDate(
+                            {formatInClinic(
                               row.appointmentDate || row.scheduledAt,
+                              timeZone,
                             )}
                           </td>
                           <td className="px-4 py-3.5 text-[var(--ink-muted)]">
@@ -447,7 +578,7 @@ export default function AppointmentsPage() {
                                 onClick={() => openReschedule(row)}
                                 className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--line)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-slate-50 disabled:opacity-40"
                               >
-                                Reschedule
+                                {isPatient ? "Change" : "Reschedule"}
                               </button>
                               <button
                                 type="button"
@@ -500,10 +631,12 @@ export default function AppointmentsPage() {
                   id="create-appointment-title"
                   className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]"
                 >
-                  New Appointment
+                  {isPatient ? "Request a visit" : "New Appointment"}
                 </h2>
                 <p className="mt-1 text-sm text-[var(--ink-muted)]">
-                  Choose a patient from the clinical directory and schedule the visit.
+                  {isPatient
+                    ? "Choose a doctor and a time. The clinic sees this as a pending request."
+                    : "Choose a patient from the clinical directory and schedule the visit."}
                 </p>
               </div>
               <button
@@ -516,6 +649,30 @@ export default function AppointmentsPage() {
             </div>
 
             <form onSubmit={onCreateSubmit} className="space-y-4 px-4 py-4 sm:px-5">
+              <label className="block space-y-1.5 text-sm">
+                <span className="font-medium text-[var(--ink)]">Practitioner</span>
+                <select
+                  required
+                  value={createForm.practitionerId}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      practitionerId: e.target.value,
+                    }))
+                  }
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                >
+                  <option value="">Select practitioner…</option>
+                  {staff.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.firstName} {person.lastName}
+                      {"specialty" in person && person.specialty ? ` · ${person.specialty}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {isPatient ? null : (
               <label className="block space-y-1.5 text-sm">
                 <span className="font-medium text-[var(--ink)]">Patient</span>
                 <select
@@ -537,9 +694,10 @@ export default function AppointmentsPage() {
                   ))}
                 </select>
               </label>
+              )}
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-[var(--ink)]">Date / Time</span>
+                <span className="font-medium text-[var(--ink)]">Date / time ({timeZone})</span>
                 <input
                   required
                   type="datetime-local"
@@ -567,6 +725,7 @@ export default function AppointmentsPage() {
                 />
               </label>
 
+              {isPatient ? null : (
               <label className="block space-y-1.5 text-sm">
                 <span className="font-medium text-[var(--ink)]">Status</span>
                 <select
@@ -584,14 +743,15 @@ export default function AppointmentsPage() {
                   <option value="Cancelled">Cancelled</option>
                 </select>
               </label>
+              )}
 
-              {patientsQuery.isError ? (
+              {!isPatient && patientsQuery.isError ? (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                   Could not load patients. Open the Patients page and try again.
                 </p>
               ) : null}
 
-              {patients.length === 0 ? (
+              {!isPatient && patients.length === 0 ? (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                   No patients found. Add a patient in the Patients module first.
                 </p>
@@ -613,7 +773,7 @@ export default function AppointmentsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={createMutation.isPending || patients.length === 0}
+                  disabled={createMutation.isPending || (!isPatient && patients.length === 0)}
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
                 >
                   {createMutation.isPending ? (
@@ -624,7 +784,7 @@ export default function AppointmentsPage() {
                   ) : (
                     <>
                       <Plus className="h-4 w-4" />
-                      Schedule appointment
+                      {isPatient ? "Send request" : "Schedule appointment"}
                     </>
                   )}
                 </button>
@@ -654,7 +814,7 @@ export default function AppointmentsPage() {
               id="reschedule-title"
               className="font-[family-name:var(--font-display)] text-xl text-[var(--ink)]"
             >
-              Reschedule appointment
+              {isPatient ? "Change visit" : "Reschedule appointment"}
             </h2>
             <p className="mt-1 text-sm text-[var(--ink-muted)]">
               {patientFullName(rescheduleTarget)}
@@ -664,6 +824,25 @@ export default function AppointmentsPage() {
             </p>
 
             <form onSubmit={onRescheduleSubmit} className="mt-4 space-y-4">
+              {isPatient ? (
+                <label className="block space-y-1.5 text-sm">
+                  <span className="font-medium text-[var(--ink)]">Doctor</span>
+                  <select
+                    required
+                    value={reschedulePractitionerId}
+                    onChange={(e) => setReschedulePractitionerId(e.target.value)}
+                    className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                  >
+                    {staff.map((person) => (
+                      <option key={person.id} value={person.id}>
+                        {person.firstName} {person.lastName}
+                        {"specialty" in person && person.specialty ? ` · ${person.specialty}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+
               <label className="block space-y-1.5 text-sm">
                 <span className="font-medium text-[var(--ink)]">New date / time</span>
                 <input
@@ -674,6 +853,18 @@ export default function AppointmentsPage() {
                   className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
                 />
               </label>
+
+              {isPatient ? (
+                <label className="block space-y-1.5 text-sm">
+                  <span className="font-medium text-[var(--ink)]">Reason</span>
+                  <input
+                    maxLength={500}
+                    value={rescheduleReason}
+                    onChange={(e) => setRescheduleReason(e.target.value)}
+                    className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 outline-none ring-[var(--accent)] focus:ring-2"
+                  />
+                </label>
+              ) : null}
 
               {rescheduleError ? (
                 <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
@@ -700,6 +891,8 @@ export default function AppointmentsPage() {
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Saving…
                     </>
+                  ) : isPatient ? (
+                    "Save changes"
                   ) : (
                     "Save new time"
                   )}

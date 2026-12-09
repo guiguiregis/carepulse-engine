@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans, IBM_Plex_Serif } from "next/font/google";
+import Script from "next/script";
 import { Providers } from "@/app/providers";
 import "./globals.css";
 
@@ -28,6 +29,9 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${body.variable} ${display.variable} h-full`}>
       <body className="min-h-full antialiased">
+        <Script id="theme-boot" strategy="beforeInteractive">
+          {`try{var t=localStorage.getItem("carepulse-theme");var dark=window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.dataset.theme=(t==="dark"||t==="light")?t:(dark?"dark":"light");}catch(e){}`}
+        </Script>
         <Providers>{children}</Providers>
       </body>
     </html>
