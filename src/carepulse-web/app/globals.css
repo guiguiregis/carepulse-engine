@@ -12,6 +12,8 @@
   --accent-soft: #d8f1ec;
   --accent-ink: #0f4f47;
   --table-head: #f1f6f7;
+  --danger: #9f1239;
+  --danger-bg: #fff1f2;
 }
 
 :root[data-theme="dark"] {
@@ -23,6 +25,8 @@
   --accent-soft: #1a3f39;
   --accent-ink: #d8f1ec;
   --table-head: #173038;
+  --danger: #fecdd3;
+  --danger-bg: #3f1d24;
 }
 
 :root[data-theme="dark"] .bg-white {

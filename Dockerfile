@@ -34,7 +34,8 @@ ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_EnableDiagnostics=0
 
 # Non-root user for container hardening
-RUN adduser --disabled-password --gecos "" carepulse \
+RUN mkdir -p /app/patient-files \
+    && adduser --disabled-password --gecos "" carepulse \
     && chown -R carepulse:carepulse /app
 USER carepulse
 

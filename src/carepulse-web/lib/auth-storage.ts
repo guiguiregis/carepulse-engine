@@ -1,6 +1,11 @@
 export const TOKEN_KEY = "carepulse.accessToken";
+export const REFRESH_KEY = "carepulse.refreshToken";
 export const USER_KEY = "carepulse.user";
 export const TOKEN_COOKIE = "carepulse.accessToken";
+export const SESSION_COOKIE = "carepulse.session";
+
+/** How long the browser keeps a session while refresh tokens can renew the access token. */
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14;
 
 export interface AuthUser {
   email: string;
@@ -8,6 +13,7 @@ export interface AuthUser {
   fullName: string;
   clinicId?: string;
   clinicName?: string;
+  clinicTimeZone?: string;
 }
 
 export interface JwtPayload {
@@ -45,9 +51,23 @@ export function isTokenExpired(token: string, skewSeconds = 30): boolean {
   return payload.exp <= now + skewSeconds;
 }
 
+export function hasDashboardSession(
+  accessToken: string | undefined,
+  sessionCookie: string | undefined,
+): boolean {
+  if (sessionCookie === "1") return true;
+  if (!accessToken) return false;
+  return !isTokenExpired(accessToken);
+}
+
 export function readTokenFromStorage(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(TOKEN_KEY);
+}
+
+export function readRefreshFromStorage(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(REFRESH_KEY);
 }
 
 export function readUserFromStorage(): AuthUser | null {
@@ -61,19 +81,25 @@ export function readUserFromStorage(): AuthUser | null {
   }
 }
 
-export function persistSession(token: string, user: AuthUser) {
+export function persistSession(token: string, user: AuthUser, refreshToken?: string) {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
-  // Cookie enables Next.js middleware route protection (readable on Edge).
-  const maxAge = 60 * 60 * 12;
-  document.cookie = `${TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAge}; SameSite=Lax`;
+  if (refreshToken) {
+    localStorage.setItem(REFRESH_KEY, refreshToken);
+  }
+  // The access token expires quickly. The session cookie lets middleware keep the
+  // dashboard open so the client can exchange the refresh token.
+  document.cookie = `${TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}; SameSite=Lax`;
+  document.cookie = `${SESSION_COOKIE}=1; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}; SameSite=Lax`;
 }
 
 export function clearSession() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(REFRESH_KEY);
   localStorage.removeItem(USER_KEY);
   document.cookie = `${TOKEN_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+  document.cookie = `${SESSION_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
 export function roleFromJwt(payload: JwtPayload): string | undefined {
@@ -97,6 +123,11 @@ export function clinicNameFromJwt(payload: JwtPayload): string | undefined {
 
 export function clinicIdFromJwt(payload: JwtPayload): string | undefined {
   const value = payload.clinic_id;
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+export function clinicTimeZoneFromJwt(payload: JwtPayload): string | undefined {
+  const value = payload.clinic_tz;
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 

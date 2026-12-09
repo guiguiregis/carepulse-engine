@@ -27,6 +27,10 @@ public class ApplicationDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
+    public DbSet<PractitionerSchedule> PractitionerSchedules => Set<PractitionerSchedule>();
+    public DbSet<PatientFile> PatientFiles => Set<PatientFile>();
+    public DbSet<DoctorReview> DoctorReviews => Set<DoctorReview>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +43,10 @@ public class ApplicationDbContext : DbContext
         ConfigureAuditLog(modelBuilder);
         ConfigureNotification(modelBuilder);
         ConfigureUserPreference(modelBuilder);
+        ConfigurePractitionerSchedule(modelBuilder);
+        ConfigurePatientFile(modelBuilder);
+        ConfigureDoctorReview(modelBuilder);
+        ConfigureRefreshToken(modelBuilder);
     }
 
     private static void ConfigureClinic(ModelBuilder modelBuilder)
@@ -50,6 +58,7 @@ public class ApplicationDbContext : DbContext
 
         entity.Property(c => c.Name).IsRequired().HasMaxLength(120);
         entity.Property(c => c.Code).IsRequired().HasMaxLength(32);
+        entity.Property(c => c.TimeZoneId).IsRequired().HasMaxLength(64);
         entity.HasIndex(c => c.Code).IsUnique();
 
         entity.Property(c => c.CreatedAt)
@@ -69,6 +78,7 @@ public class ApplicationDbContext : DbContext
         entity.Property(u => u.PasswordHash).IsRequired().HasMaxLength(512);
         entity.Property(u => u.FirstName).IsRequired().HasMaxLength(100);
         entity.Property(u => u.LastName).IsRequired().HasMaxLength(100);
+        entity.Property(u => u.Specialty).HasMaxLength(80);
 
         entity.Property(u => u.Role)
             .HasConversion<string>()
@@ -103,6 +113,15 @@ public class ApplicationDbContext : DbContext
 
         entity.Property(p => p.PhoneNumber).HasMaxLength(32);
         entity.Property(p => p.BloodType).HasMaxLength(8);
+        entity.Property(p => p.Sex).HasMaxLength(32);
+        entity.Property(p => p.Gender).HasMaxLength(32);
+        entity.Property(p => p.GenderDetail).HasMaxLength(80);
+        entity.Property(p => p.Medications).HasMaxLength(2000);
+        entity.Property(p => p.ProblemCode).HasMaxLength(64);
+        entity.Property(p => p.ProblemDetail).HasMaxLength(500);
+        entity.Property(p => p.Allergies).HasMaxLength(500);
+        entity.Property(p => p.EmergencyContactName).HasMaxLength(100);
+        entity.Property(p => p.EmergencyContactPhone).HasMaxLength(32);
         entity.Property(p => p.MedicalNotes).HasMaxLength(4000);
 
         entity.Property(p => p.CreatedAt)
@@ -116,7 +135,31 @@ public class ApplicationDbContext : DbContext
             .HasForeignKey(p => p.ClinicId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        entity.HasOne(p => p.AssignedPractitioner)
+            .WithMany()
+            .HasForeignKey(p => p.AssignedPractitionerId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         entity.HasQueryFilter(p => _clinicId == null || p.ClinicId == _clinicId);
+    }
+
+    private void ConfigurePatientFile(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<PatientFile>();
+
+        entity.ToTable("patient_files");
+        entity.HasKey(f => f.Id);
+        entity.Property(f => f.FileName).IsRequired().HasMaxLength(180);
+        entity.Property(f => f.ContentType).IsRequired().HasMaxLength(120);
+        entity.Property(f => f.StoredPath).IsRequired().HasMaxLength(300);
+        entity.HasIndex(f => f.PatientId);
+
+        entity.HasOne(f => f.Patient)
+            .WithMany()
+            .HasForeignKey(f => f.PatientId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasQueryFilter(f => _clinicId == null || f.ClinicId == _clinicId);
     }
 
     private void ConfigureAppointment(ModelBuilder modelBuilder)
@@ -223,5 +266,72 @@ public class ApplicationDbContext : DbContext
             .OnDelete(DeleteBehavior.Cascade);
 
         entity.HasQueryFilter(p => _clinicId == null || p.User!.ClinicId == _clinicId);
+    }
+
+    private void ConfigurePractitionerSchedule(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<PractitionerSchedule>();
+
+        entity.ToTable("practitioner_schedules");
+        entity.HasKey(s => s.PractitionerId);
+
+        entity.Property(s => s.Weekdays).IsRequired().HasMaxLength(120);
+
+        entity.HasOne(s => s.Practitioner)
+            .WithMany()
+            .HasForeignKey(s => s.PractitionerId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasQueryFilter(s => _clinicId == null || s.Practitioner!.ClinicId == _clinicId);
+    }
+
+    private void ConfigureDoctorReview(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<DoctorReview>();
+
+        entity.ToTable("doctor_reviews");
+        entity.HasKey(r => r.Id);
+
+        entity.Property(r => r.Note).IsRequired().HasMaxLength(1000);
+        entity.HasIndex(r => new { r.PractitionerId, r.PatientId }).IsUnique();
+
+        entity.Property(r => r.CreatedAt)
+            .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
+
+        entity.HasOne(r => r.Practitioner)
+            .WithMany()
+            .HasForeignKey(r => r.PractitionerId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasOne(r => r.Patient)
+            .WithMany()
+            .HasForeignKey(r => r.PatientId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasQueryFilter(r => _clinicId == null || r.ClinicId == _clinicId);
+    }
+
+    private void ConfigureRefreshToken(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<RefreshToken>();
+
+        entity.ToTable("refresh_tokens");
+        entity.HasKey(t => t.Id);
+
+        entity.Property(t => t.TokenHash).IsRequired().HasMaxLength(64);
+        entity.HasIndex(t => t.TokenHash).IsUnique();
+        entity.HasIndex(t => t.FamilyId);
+        entity.Property(t => t.ReplacedByHash).HasMaxLength(64);
+
+        entity.Property(t => t.CreatedAt)
+            .HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
+
+        entity.HasOne(t => t.User)
+            .WithMany()
+            .HasForeignKey(t => t.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Same clinic rule as User. Anonymous refresh leaves clinic id null and can see every row.
+        entity.HasQueryFilter(t => _clinicId == null || t.User!.ClinicId == _clinicId);
     }
 }

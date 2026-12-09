@@ -26,7 +26,7 @@ public class AppointmentsController : ControllerBase
     /// Creates an appointment after verifying the Patient exists and the practitioner has no overlap.
     /// </summary>
     [HttpPost]
-    [Authorize(Roles = "Admin,Practitioner")]
+    [Authorize(Roles = "Admin,Practitioner,Patient")]
     [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
@@ -42,12 +42,25 @@ public class AppointmentsController : ControllerBase
     /// Lists all appointments ordered by AppointmentDate descending.
     /// </summary>
     [HttpGet]
-    [Authorize(Roles = "Admin,Practitioner")]
-    [ProducesResponseType(typeof(IReadOnlyList<AppointmentDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<AppointmentDto>>> GetAll(
-        CancellationToken cancellationToken)
+    [Authorize(Roles = "Admin,Practitioner,Patient")]
+    [ProducesResponseType(typeof(PagedResult<AppointmentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<AppointmentDto>>> GetAll(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] Guid? practitionerId = null,
+        [FromQuery] Guid? patientId = null,
+        CancellationToken cancellationToken = default)
     {
-        var appointments = await _appointmentService.GetAllAsync(cancellationToken);
+        var appointments = await _appointmentService.GetAllAsync(
+            page,
+            pageSize,
+            from,
+            to,
+            practitionerId,
+            patientId,
+            cancellationToken);
         return Ok(appointments);
     }
 
@@ -87,7 +100,7 @@ public class AppointmentsController : ControllerBase
     /// </summary>
     [HttpPut("{id:guid}")]
     [HttpPatch("{id:guid}")]
-    [Authorize(Roles = "Admin,Practitioner")]
+    [Authorize(Roles = "Admin,Practitioner,Patient")]
     [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AppointmentDto>> Update(
@@ -103,7 +116,7 @@ public class AppointmentsController : ControllerBase
     /// Cancels an appointment (Status = Cancelled). Audited via SaveChanges interceptor.
     /// </summary>
     [HttpPost("{id:guid}/cancel")]
-    [Authorize(Roles = "Admin,Practitioner")]
+    [Authorize(Roles = "Admin,Practitioner,Patient")]
     [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AppointmentDto>> Cancel(

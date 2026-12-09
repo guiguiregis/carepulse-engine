@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, Loader2, Lock, Shield, UserRound, X } from "lucide-react";
+import { PatientHealthForm } from "@/components/patients/PatientHealthForm";
 import {
   useChangePassword,
   useMyProfile,
   useUpdateProfile,
 } from "@/hooks/useProfile";
 import { useAuth } from "@/context/AuthContext";
-import { getApiErrorMessage } from "@/lib/api";
+import { getApiErrorMessage, getMyChart } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type ToastTone = "success" | "error";
@@ -51,8 +53,14 @@ function Toast({
 }
 
 export default function ProfilePage() {
-  const { updateSessionUser } = useAuth();
+  const { updateSessionUser, user } = useAuth();
+  const isPatient = user?.role === "Patient";
   const { data: profile, isLoading, isError, error, refetch } = useMyProfile();
+  const chart = useQuery({
+    queryKey: ["my-chart"],
+    queryFn: getMyChart,
+    enabled: isPatient,
+  });
   const updateProfile = useUpdateProfile();
   const changePassword = useChangePassword();
 
@@ -146,10 +154,12 @@ export default function ProfilePage() {
     <div className="space-y-4 sm:space-y-6">
       <div>
         <h1 className="font-[family-name:var(--font-display)] text-2xl tracking-tight text-[var(--ink)] sm:text-3xl">
-          User Profile
+          {isPatient ? "Your profile" : "User Profile"}
         </h1>
         <p className="mt-1 text-sm text-[var(--ink-muted)]">
-          Manage your CarePulse identity, contact details, and password.
+          {isPatient
+            ? "Update your identity and the health details on your chart."
+            : "Manage your CarePulse identity, contact details, and password."}
         </p>
       </div>
 
@@ -176,9 +186,33 @@ export default function ProfilePage() {
           <div className="mb-4 flex items-center gap-2">
             <Shield className="h-4 w-4 text-[var(--accent)]" />
             <h2 className="text-base font-semibold text-[var(--ink)]">
-              Edit profile
+              {isPatient ? "Health profile" : "Edit profile"}
             </h2>
           </div>
+          {isPatient ? (
+            chart.isLoading ? (
+              <div className="flex min-h-[12rem] items-center justify-center text-[var(--ink-muted)]">
+                <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
+              </div>
+            ) : chart.isError || !chart.data ? (
+              <p className="text-sm text-[var(--danger)]">{getApiErrorMessage(chart.error)}</p>
+            ) : (
+              <PatientHealthForm
+                key={chart.data.id + chart.data.email}
+                chart={chart.data}
+                onSaved={(updated) => {
+                  updateSessionUser({
+                    email: updated.email,
+                    fullName: `${updated.firstName} ${updated.lastName}`.trim(),
+                    role: user?.role || "Patient",
+                  });
+                  void chart.refetch();
+                  void refetch();
+                  setToast({ tone: "success", message: "Profile updated successfully." });
+                }}
+              />
+            )
+          ) : (
           <form onSubmit={onSaveProfile} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block space-y-1.5 text-sm">
               <span className="font-medium text-[var(--ink)]">First name</span>
@@ -225,6 +259,7 @@ export default function ProfilePage() {
               </button>
             </div>
           </form>
+          )}
         </section>
 
         <section className="rounded-2xl border border-[var(--line)] bg-white p-4 md:col-span-3 md:p-6">

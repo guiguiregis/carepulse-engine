@@ -34,6 +34,12 @@ public class User
     [Required]
     public UserRole Role { get; set; }
 
+    /// <summary>
+    /// Clinical specialty for practitioners, from general practice to a focused field.
+    /// </summary>
+    [MaxLength(80)]
+    public string? Specialty { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     /// <summary>

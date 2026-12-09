@@ -16,18 +16,19 @@ import type { CreatePatientDto, UpdatePatientDto } from "@/lib/types";
 
 export const patientKeys = {
   all: ["patients"] as const,
-  list: (search?: string) =>
-    [...patientKeys.all, "list", search?.trim() || ""] as const,
+  list: (search?: string, page = 1, pageSize = 25) =>
+    [...patientKeys.all, "list", search?.trim() || "", page, pageSize] as const,
   detail: (id: string) => [...patientKeys.all, "detail", id] as const,
 };
 
-/** Fetches patients from GET /api/patients with optional search. */
-export function usePatients(search?: string) {
+/** Fetches one page of patients from GET /api/patients. */
+export function usePatients(search?: string, page = 1, pageSize = 25, enabled = true) {
   const normalized = search?.trim() || "";
 
   return useQuery({
-    queryKey: patientKeys.list(normalized),
-    queryFn: () => getPatients(normalized || undefined),
+    queryKey: patientKeys.list(normalized, page, pageSize),
+    queryFn: () => getPatients(normalized || undefined, page, pageSize),
+    enabled,
   });
 }
 

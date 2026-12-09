@@ -8,15 +8,17 @@ import {
   useMemo,
   useState,
 } from "react";
-import { loginRequest, registerRequest } from "@/lib/api";
+import { loginRequest, logoutRequest, registerRequest, refreshSession } from "@/lib/api";
 import {
   clearSession,
   clinicIdFromJwt,
   clinicNameFromJwt,
+  clinicTimeZoneFromJwt,
   decodeJwt,
   emailFromJwt,
   isTokenExpired,
   persistSession,
+  readRefreshFromStorage,
   readTokenFromStorage,
   readUserFromStorage,
   roleFromJwt,
@@ -44,6 +46,7 @@ function toAuthUser(
     fullName: string;
     clinicId?: string;
     clinicName?: string;
+    clinicTimeZone?: string;
   },
   token: string,
 ): AuthUser {
@@ -54,6 +57,8 @@ function toAuthUser(
     fullName: response.fullName || response.email,
     clinicId: response.clinicId || clinicIdFromJwt(payload ?? {}),
     clinicName: response.clinicName || clinicNameFromJwt(payload ?? {}),
+    clinicTimeZone:
+      response.clinicTimeZone || clinicTimeZoneFromJwt(payload ?? {}) || "America/New_York",
   };
 }
 
@@ -62,51 +67,75 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const hydrate = useCallback(() => {
+  const hydrate = useCallback(async () => {
     const storedToken = readTokenFromStorage();
     const storedUser = readUserFromStorage();
+    const refreshToken = readRefreshFromStorage();
 
-    if (!storedToken || isTokenExpired(storedToken)) {
-      clearSession();
-      setToken(null);
-      setUser(null);
+    if (storedToken && !isTokenExpired(storedToken)) {
+      const payload = decodeJwt(storedToken);
+      setToken(storedToken);
+      setUser({
+        email: storedUser?.email || emailFromJwt(payload ?? {}) || "",
+        role: storedUser?.role || roleFromJwt(payload ?? {}) || "Patient",
+        fullName: storedUser?.fullName || emailFromJwt(payload ?? {}) || "CarePulse User",
+        clinicId: storedUser?.clinicId || clinicIdFromJwt(payload ?? {}),
+        clinicName: storedUser?.clinicName || clinicNameFromJwt(payload ?? {}),
+        clinicTimeZone:
+          clinicTimeZoneFromJwt(payload ?? {}) || storedUser?.clinicTimeZone || "America/New_York",
+      });
       setIsLoading(false);
       return;
     }
 
-    const payload = decodeJwt(storedToken);
-    setToken(storedToken);
-    setUser(
-      storedUser ?? {
-        email: emailFromJwt(payload ?? {}) ?? "",
-        role: roleFromJwt(payload ?? {}) ?? "Patient",
-        fullName: emailFromJwt(payload ?? {}) ?? "CarePulse User",
-        clinicId: clinicIdFromJwt(payload ?? {}),
-        clinicName: clinicNameFromJwt(payload ?? {}),
-      },
-    );
+    if (refreshToken) {
+      try {
+        const response = await refreshSession(refreshToken);
+        const nextUser = toAuthUser(response, response.token);
+        persistSession(response.token, nextUser, response.refreshToken);
+        setToken(response.token);
+        setUser(nextUser);
+        setIsLoading(false);
+        return;
+      } catch {
+        clearSession();
+      }
+    } else if (storedToken || storedUser) {
+      clearSession();
+    }
+
+    setToken(null);
+    setUser(null);
     setIsLoading(false);
   }, []);
 
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => hydrate());
+    const frame = window.requestAnimationFrame(() => {
+      void hydrate();
+    });
 
     const onUnauthorized = () => {
       setToken(null);
       setUser(null);
     };
 
+    const onRefreshed = () => {
+      void hydrate();
+    };
+
     window.addEventListener("carepulse:unauthorized", onUnauthorized);
+    window.addEventListener("carepulse:session-refreshed", onRefreshed);
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("carepulse:unauthorized", onUnauthorized);
+      window.removeEventListener("carepulse:session-refreshed", onRefreshed);
     };
   }, [hydrate]);
 
   const login = useCallback(async (credentials: LoginCredentials) => {
     const response = await loginRequest(credentials);
     const nextUser = toAuthUser(response, response.token);
-    persistSession(response.token, nextUser);
+    persistSession(response.token, nextUser, response.refreshToken);
     setToken(response.token);
     setUser(nextUser);
   }, []);
@@ -114,15 +143,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = useCallback(async (data: RegisterData) => {
     const response = await registerRequest(data);
     const nextUser = toAuthUser(response, response.token);
-    persistSession(response.token, nextUser);
+    persistSession(response.token, nextUser, response.refreshToken);
     setToken(response.token);
     setUser(nextUser);
   }, []);
 
   const logout = useCallback(() => {
+    const refreshToken = readRefreshFromStorage();
     clearSession();
     setToken(null);
     setUser(null);
+    if (refreshToken) {
+      void logoutRequest(refreshToken).catch(() => undefined);
+    }
   }, []);
 
   const updateSessionUser = useCallback((next: Partial<AuthUser>) => {

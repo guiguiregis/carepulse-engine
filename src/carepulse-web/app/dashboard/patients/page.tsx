@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
@@ -14,13 +15,14 @@ import {
   X,
 } from "lucide-react";
 import { PatientFormModal, type PatientFormValues } from "@/components/patients/PatientFormModal";
+import { ListPager } from "@/components/ListPager";
 import {
   useCreatePatient,
   useDeletePatient,
   usePatients,
   useUpdatePatient,
 } from "@/hooks/usePatients";
-import { getApiErrorMessage } from "@/lib/api";
+import { getApiErrorMessage, uploadPatientFile } from "@/lib/api";
 import type { Patient } from "@/lib/types";
 import { cn, formatDateOfBirth } from "@/lib/utils";
 
@@ -97,10 +99,16 @@ function PatientsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSearch, setPageSearch] = useState(queryFromUrl);
   if (queryFromUrl !== appliedQuery) {
     setAppliedQuery(queryFromUrl);
     setSearchInput(queryFromUrl);
     setDebouncedSearch(queryFromUrl);
+  }
+  if (debouncedSearch !== pageSearch) {
+    setPageSearch(debouncedSearch);
+    setPage(1);
   }
 
   useEffect(() => {
@@ -117,13 +125,14 @@ function PatientsPage() {
   }, [toast]);
 
   const {
-    data: patients = [],
+    data: patientPage,
     isLoading,
     isError,
     error,
     refetch,
     isFetching,
-  } = usePatients(debouncedSearch);
+  } = usePatients(debouncedSearch, page);
+  const patients = patientPage?.items ?? [];
 
   const createMutation = useCreatePatient();
   const updateMutation = useUpdatePatient();
@@ -156,7 +165,7 @@ function PatientsPage() {
     setSelectedPatient(null);
   };
 
-  const handleSubmit = async (values: PatientFormValues) => {
+  const handleSubmit = async (values: PatientFormValues, files: File[]) => {
     setFormError(null);
     try {
       if (modalMode === "edit" && selectedPatient) {
@@ -164,10 +173,13 @@ function PatientsPage() {
           id: selectedPatient.id,
           payload: values,
         });
-        showToast("success", "Patient updated successfully.");
+        showToast("success", "Chart updated.");
       } else {
-        await createMutation.mutateAsync(values);
-        showToast("success", "Patient created successfully.");
+        const created = await createMutation.mutateAsync(values);
+        if (files.length > 0) {
+          await Promise.all(files.map((file) => uploadPatientFile(created.id, file)));
+        }
+        showToast("success", "Chart created.");
       }
       setModalOpen(false);
       setSelectedPatient(null);
@@ -285,10 +297,15 @@ function PatientsPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h2 className="truncate font-semibold text-[var(--ink)]">
-                        {patient.firstName} {patient.lastName}
+                        <Link
+                          href={`/dashboard/patients/${patient.id}`}
+                          className="hover:text-[var(--accent)] hover:underline"
+                        >
+                          {patient.firstName} {patient.lastName}
+                        </Link>
                       </h2>
                       <p className="mt-0.5 truncate text-sm text-[var(--ink-muted)]">
-                        {patient.email}
+                        {patient.problemLabel || "No problem recorded"} · {patient.email}
                       </p>
                     </div>
                     {patient.bloodType ? (
@@ -365,7 +382,15 @@ function PatientsPage() {
                     patients.map((patient) => (
                       <tr key={patient.id} className="transition hover:bg-slate-50/80">
                         <td className="px-4 py-3.5 font-medium text-[var(--ink)]">
-                          {patient.firstName} {patient.lastName}
+                          <Link
+                            href={`/dashboard/patients/${patient.id}`}
+                            className="hover:text-[var(--accent)] hover:underline"
+                          >
+                            {patient.firstName} {patient.lastName}
+                          </Link>
+                          <p className="text-xs text-[var(--ink-muted)]">
+                            {patient.problemLabel || "No problem recorded"}
+                          </p>
                         </td>
                         <td className="px-4 py-3.5 text-[var(--ink-muted)]">
                           {patient.email}
@@ -412,9 +437,13 @@ function PatientsPage() {
               </table>
             </div>
 
-            <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
-              Showing {patients.length} patient{patients.length === 1 ? "" : "s"}
-              {debouncedSearch ? " matching search" : ""} from the CarePulse API
+            <div className="border-t border-[var(--line)] px-4 py-3">
+              <ListPager
+                page={patientPage?.page ?? 1}
+                totalPages={patientPage?.totalPages ?? 0}
+                totalCount={patientPage?.totalCount ?? patients.length}
+                onPage={setPage}
+              />
             </div>
           </div>
         </>

@@ -14,16 +14,26 @@ import {
 } from "@/lib/api";
 import type { CreateAppointmentDto, UpdateAppointmentDto } from "@/lib/types";
 
+export interface AppointmentQuery {
+  page?: number;
+  pageSize?: number;
+  from?: string;
+  to?: string;
+  practitionerId?: string;
+  patientId?: string;
+}
+
 export const appointmentKeys = {
   all: ["appointments"] as const,
-  list: () => [...appointmentKeys.all, "list"] as const,
+  list: (query: AppointmentQuery) =>
+    [...appointmentKeys.all, "list", query] as const,
 };
 
-/** Fetches appointments from GET /api/appointments (newest first). */
-export function useAppointments() {
+/** Fetches one page of appointments from GET /api/appointments. */
+export function useAppointments(query: AppointmentQuery = {}) {
   return useQuery({
-    queryKey: appointmentKeys.list(),
-    queryFn: getAppointments,
+    queryKey: appointmentKeys.list(query),
+    queryFn: () => getAppointments(query),
   });
 }
 

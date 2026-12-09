@@ -52,6 +52,8 @@ public record UpdateAppointmentDto
 
     [Range(5, 480)]
     public int? DurationMinutes { get; init; }
+
+    public Guid? PractitionerId { get; init; }
 }
 
 /// <summary>

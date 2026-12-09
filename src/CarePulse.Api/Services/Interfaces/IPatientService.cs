@@ -4,8 +4,10 @@ namespace CarePulse.Api.Services.Interfaces;
 
 public interface IPatientService
 {
-    Task<IReadOnlyList<PatientDto>> GetAllAsync(
+    Task<PagedResult<PatientDto>> GetAllAsync(
         string? search = null,
+        int page = 1,
+        int pageSize = 25,
         CancellationToken cancellationToken = default);
 
     Task<PatientDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
@@ -18,4 +20,8 @@ public interface IPatientService
         CancellationToken cancellationToken = default);
 
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<PatientDto> GetMineAsync(CancellationToken cancellationToken = default);
+
+    Task<PatientDto> UpdateMineAsync(UpdatePatientDto request, CancellationToken cancellationToken = default);
 }

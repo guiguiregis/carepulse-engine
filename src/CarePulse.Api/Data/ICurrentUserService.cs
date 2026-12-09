@@ -9,5 +9,7 @@ public interface ICurrentUserService
     Guid? UserId { get; }
     Guid? ClinicId { get; }
     string? ClinicName { get; }
+    string? Email { get; }
+    string? Role { get; }
     string? IpAddress { get; }
 }

@@ -1,21 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { TOKEN_COOKIE, isTokenExpired } from "@/lib/auth-storage";
+import { SESSION_COOKIE, TOKEN_COOKIE, hasDashboardSession } from "@/lib/auth-storage";
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const token = request.cookies.get(TOKEN_COOKIE)?.value;
-  const hasValidToken = Boolean(token && !isTokenExpired(decodeURIComponent(token)));
+  const rawToken = request.cookies.get(TOKEN_COOKIE)?.value;
+  const accessToken = rawToken ? decodeURIComponent(rawToken) : undefined;
+  const session = request.cookies.get(SESSION_COOKIE)?.value;
+  const signedIn = hasDashboardSession(accessToken, session);
 
   const isDashboard = pathname.startsWith("/dashboard");
   const isAuthPage = pathname === "/login" || pathname === "/register";
 
-  if (isDashboard && !hasValidToken) {
+  if (isDashboard && !signedIn) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  if (isAuthPage && hasValidToken) {
+  if (isAuthPage && signedIn) {
     return NextResponse.redirect(new URL("/dashboard/appointments", request.url));
   }
 

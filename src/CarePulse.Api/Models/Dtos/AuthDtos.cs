@@ -51,7 +51,16 @@ public record LoginDto
 }
 
 /// <summary>
-/// JWT authentication response.
+/// Presented to exchange a refresh token for a new access token, or to revoke it.
+/// </summary>
+public record RefreshTokenRequest
+{
+    [Required]
+    public string RefreshToken { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Access token plus a rotating refresh token. The refresh token is returned once; the database stores only its hash.
 /// </summary>
 public record AuthResponseDto(
     string Token,
@@ -59,7 +68,9 @@ public record AuthResponseDto(
     string Role,
     string FullName,
     Guid ClinicId,
-    string ClinicName);
+    string ClinicName,
+    string ClinicTimeZone,
+    string RefreshToken);
 
 /// <summary>
 /// Safe user projection without password material.
@@ -71,5 +82,9 @@ public record UserDto
     public string FirstName { get; init; } = string.Empty;
     public string LastName { get; init; } = string.Empty;
     public string Role { get; init; } = string.Empty;
+    public string? Specialty { get; init; }
     public DateTime CreatedAt { get; init; }
+    public string? OfficeStart { get; init; }
+    public string? OfficeEnd { get; init; }
+    public string? OfficeWeekdays { get; init; }
 }

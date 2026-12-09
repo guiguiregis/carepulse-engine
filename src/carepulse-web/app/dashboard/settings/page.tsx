@@ -157,6 +157,9 @@ export default function SettingsPage() {
                   Notification preferences
                 </h2>
               </div>
+              <p className="text-sm text-[var(--ink-muted)]">
+                These switches are saved on your account. CarePulse does not send email from them.
+              </p>
 
               <label className="flex min-h-[44px] items-center justify-between gap-4 rounded-xl border border-[var(--line)] px-4 py-3">
                 <span className="text-sm text-[var(--ink)]">
